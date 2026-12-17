@@ -11,59 +11,85 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GoogleDocRendererTest {
 
+    private static void write(Path file, String content) throws Exception {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
+    }
+
+    private static void job(Path temp, String input, Path out) throws Exception {
+        write(temp.resolve(".job.xml"), """
+            <?xml version="1.0" ?><job>
+            <property name="user.input.file"><string>%s</string></property>
+            <property name="outputdir"><string>%s</string></property>
+            </job>""".formatted(input, out));
+    }
+
     @Test
-    void parseTopicRefs_extractsHrefsInOrder(@TempDir Path tempDir) throws Exception {
-        Path mapFile = tempDir.resolve("test.ditamap");
-        Files.writeString(mapFile, """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <map>
-              <title>Test Map</title>
-              <topicref href="topic1.dita">
-                <topicref href="topic1a.dita"/>
+    void readJob_readsInputAndOutput(@TempDir Path dir) throws Exception {
+        Path temp = dir.resolve("temp");
+        job(temp, "guides/guide.ditamap", dir.resolve("out"));
+        GoogleDocRenderer.Job job = GoogleDocRenderer.readJob(temp);
+        assertEquals("guides/guide.ditamap", job.inputFile());
+        assertEquals(dir.resolve("out"), job.outputDir());
+    }
+
+    @Test
+    void collectParts_followsMapOrderDepthAndChunks(@TempDir Path dir) throws Exception {
+        Path temp = dir.resolve("temp");
+        Path out = dir.resolve("out");
+        job(temp, "guides/guide.ditamap", out);
+        write(temp.resolve("guides/guide.ditamap"), """
+            <map><title>Guide</title>
+              <topicref href="intro.dita">
+                <topicref href="../shared/details.dita"/>
+                <topicref href="intro.dita#intro/chunked"/>
               </topicref>
-              <topicref href="topic2.dita"/>
-            </map>
-            """);
+              <frontmatter><preface href="intro.dita"><topicmeta><navtitle>Intro</navtitle></topicmeta></preface></frontmatter>
+              <topichead><topicmeta><navtitle>Reference</navtitle></topicmeta>
+                <topicref href="ref.dita"/>
+              </topichead>
+              <topicref href="notes.pdf" format="pdf"/>
+              <topicref href="https://example.com" scope="external"/>
+              <topicref href="missing.dita"/>
+            </map>""");
+        for (String page : List.of("guides/intro.html", "shared/details.html", "guides/ref.html")) {
+            write(out.resolve(page), "<html></html>");
+        }
 
-        List<GoogleDocRenderer.TopicRef> refs =
-            GoogleDocRenderer.parseTopicRefs(mapFile.toString());
+        var parts = GoogleDocRenderer.collectParts(temp, GoogleDocRenderer.readJob(temp));
 
-        assertEquals(3, refs.size());
-        assertEquals("topic1.dita", refs.get(0).href());
-        assertEquals(0, refs.get(0).depth());
-        assertEquals("topic1a.dita", refs.get(1).href());
-        assertEquals(1, refs.get(1).depth());
-        assertEquals("topic2.dita", refs.get(2).href());
-        assertEquals(0, refs.get(2).depth());
+        assertEquals(List.of(
+            new HtmlDocumentBuilder.Page(out.resolve("guides/intro.html"), 0),
+            new HtmlDocumentBuilder.Page(out.resolve("shared/details.html"), 1),
+            new HtmlDocumentBuilder.Heading("Reference", 0),
+            new HtmlDocumentBuilder.Page(out.resolve("guides/ref.html"), 1)), parts);
     }
 
     @Test
-    void parseTopicRefs_extractsMapTitle(@TempDir Path tempDir) throws Exception {
-        Path mapFile = tempDir.resolve("test.ditamap");
-        Files.writeString(mapFile, """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <map>
-              <title>My Doc Title</title>
-              <topicref href="t.dita"/>
-            </map>
-            """);
+    void collectParts_topicInputIsItsOwnPage(@TempDir Path dir) throws Exception {
+        Path temp = dir.resolve("temp");
+        Path out = dir.resolve("out");
+        job(temp, "topics/task.dita", out);
+        write(temp.resolve("topics/task.dita"), "<task id=\"t\"><title>Do it</title></task>");
+        write(out.resolve("topics/task.html"), "<html></html>");
 
-        String title = GoogleDocRenderer.parseMapTitle(mapFile.toString());
-        assertEquals("My Doc Title", title);
+        var parts = GoogleDocRenderer.collectParts(temp, GoogleDocRenderer.readJob(temp));
+
+        assertEquals(List.of(new HtmlDocumentBuilder.Page(out.resolve("topics/task.html"), 0)), parts);
+        assertEquals("Do it", GoogleDocRenderer.parseTitle(temp.resolve("topics/task.dita")));
     }
 
     @Test
-    void parseTopicRefs_emptyMap(@TempDir Path tempDir) throws Exception {
-        Path mapFile = tempDir.resolve("empty.ditamap");
-        Files.writeString(mapFile, """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <map>
-              <title>Empty</title>
-            </map>
-            """);
+    void parseTitle_prefersMainbooktitle() throws Exception {
+        Path bookmap = Path.of(getClass().getResource("/sample/sample-bookmap.ditamap").toURI());
+        assertEquals("Sample Bookmap", GoogleDocRenderer.parseTitle(bookmap));
+    }
 
-        List<GoogleDocRenderer.TopicRef> refs =
-            GoogleDocRenderer.parseTopicRefs(mapFile.toString());
-        assertTrue(refs.isEmpty());
+    @Test
+    void isMap_distinguishesMapsFromTopics() throws Exception {
+        Path dir = Path.of(getClass().getResource("/sample/sample.ditamap").toURI()).getParent();
+        assertTrue(GoogleDocRenderer.isMap(dir.resolve("sample.ditamap")));
+        assertTrue(GoogleDocRenderer.isMap(dir.resolve("sample-bookmap.ditamap")));
+        assertFalse(GoogleDocRenderer.isMap(dir.resolve("intro.dita")));
     }
 }

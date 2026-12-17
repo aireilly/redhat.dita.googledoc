@@ -2,6 +2,9 @@
 
 A DITA Open Toolkit plugin that renders a DITA map or topic as a Google Doc.
 
+It runs the standard DITA-OT HTML5 build, merges the pages into one document in map order, and lets Google Drive convert that HTML into a Google Doc.
+Lists, nesting, tables, code blocks, and inline formatting come through Google's own converter.
+
 Bug reports and contributions are welcome.
 
 ## Prerequisites
@@ -37,12 +40,8 @@ Extra arguments pass straight through to `dita`, for example:
 
 ## Draft comments
 
-Each `<draft-comment>` renders inline, right where it sits, in yellow-highlighted italics with a bold label, for example:
-
-> **[Draft comment (reviewer, open):** *Check this value.]*
-
-The label carries the `author`, `disposition`, and `time` attributes when they're set.
-`<required-cleanup>` content renders inline after a yellow `[Required cleanup]` marker.
+Each `<draft-comment>` renders where it sits as a yellow-highlighted, italic block that starts with **Draft comment:** and the author.
+`<required-cleanup>` content gets the same highlight.
 
 The container shows draft content by default.
 To hide it, add `--args.draft=no`, for example:
@@ -62,15 +61,16 @@ To hide it, add `--args.draft=no`, for example:
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `googledoc.doc.id` |  | Update this existing doc instead of creating a new one. |
+| `googledoc.doc.id` |  | Replace the content of this existing doc instead of creating a new one. The URL stays the same. |
 | `googledoc.folder.id` |  | Drive folder for new docs. |
-| `googledoc.image.max.width` | `468` | Max image width in points. |
+| `googledoc.image.max.width` | `468` | Max image width in pixels. Wider images are scaled down. |
 | `googledoc.credentials` |  | Service account or OAuth client JSON. Optional. |
 | `googledoc.auth.type` | `auto` | `auto`, `service`, or `oauth`. |
 | `googledoc.token.dir` | `~/.dita-googledoc/tokens` | OAuth refresh token storage. |
 
 DITAVAL include and exclude filtering works through the standard `--filter` option.
-Flagging doesn't.
+Other HTML5 options, such as `--args.rellinks`, pass through too.
+The plugin sets `--args.rellinks=none` and `--nav-toc=none` by default, because one merged document doesn't need per-page link lists.
 
 Draft content follows the standard `--args.draft` option.
 It defaults to `yes` in the container and `no` everywhere else, the same as the other DITA-OT formats.
@@ -88,16 +88,18 @@ For CI, pass a service account with `--googledoc.auth.type=service --googledoc.c
 
 ## What renders
 
-Topics (concept, task, reference) with nested hierarchy, short descriptions, sections, paragraphs, bold, italic, underline, and monospace, lists, definition lists, CALS and simple tables, choice tables, code blocks, notes, hazard statements, images, external links, footnotes, task steps, related links, and draft comments.
+Anything the DITA-OT HTML5 build produces, as Google's HTML import understands it.
+The plugin keeps the topics' nesting by shifting each page's headings down by its depth in the map.
+Topic heads with a navigation title become headings.
+Code blocks become grey boxes in Roboto Mono, including inside numbered steps.
+Local images are embedded in the document, so nothing is uploaded or shared separately.
 
 ## Known limitations
 
-- Index terms, prolog metadata, `titlealts`, `desc`, and `linkpool` are dropped.
-- `sup`, `sub`, `q`, `ph`, `keyword`, `menucascade`, and most domain inlines render as plain text.
-- `sl`, `parml`, and `lines` flatten to run-on text. `object`, `video`, `svg-container`, and `mathml` lose their structure.
-- Table cell spans and `colspec` widths are ignored, and block content in cells flattens to plain text.
-- Internal cross-references render as text, not links.
-- Footnotes render inline as `[n: text]`.
+- DITA-OT's CSS doesn't travel with the HTML. The plugin adds a few inline styles (code font, bold note labels, draft highlights), and the rest is Google's default look.
+- SVG and other images that Google Docs can't display become `[image: <path>]` or `[SVG image]` placeholders. Hazard statement icons are dropped.
+- Links to topics inside the map jump to that topic in the doc. Links to files outside the map become plain text.
+- Updating an existing doc with `googledoc.doc.id` replaces its whole content, so reviewers' comments on the old text lose their anchors.
 
 ## Development
 

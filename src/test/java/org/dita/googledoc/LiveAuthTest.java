@@ -2,34 +2,22 @@ package org.dita.googledoc;
 
 import com.google.api.client.http.HttpRequestInitializer;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Creates a real Google Doc. Opt in with GOOGLEDOC_LIVE_TESTS=true. */
+@EnabledIfEnvironmentVariable(named = "GOOGLEDOC_LIVE_TESTS", matches = "true")
 class LiveAuthTest {
 
-    static boolean gcloudAvailable() {
-        return GoogleAuthProvider.hasGcloud();
-    }
-
     @Test
-    @EnabledIf("gcloudAvailable")
-    void autoAuth_withGcloud_succeeds() throws Exception {
-        HttpRequestInitializer credential =
-            GoogleAuthProvider.getCredential(null, "auto", null);
-        assertNotNull(credential, "Auto-auth should return a credential when gcloud is active");
-        System.out.println("AUTO-AUTH SUCCESS: got credential via gcloud cascade");
-    }
-
-    @Test
-    @EnabledIf("gcloudAvailable")
-    void autoAuth_createsDocument() throws Exception {
-        HttpRequestInitializer credential =
-            GoogleAuthProvider.getCredential(null, "auto", null);
+    void autoAuth_importsHtml() throws Exception {
+        HttpRequestInitializer credential = GoogleAuthProvider.getCredential(null, "auto", null);
         GoogleDocApiClient client = new GoogleDocApiClient(credential);
-        String docId = client.createDocument("DITA Plugin Auth Test (delete me)", null);
+        String docId = client.importHtml(null, "DITA Plugin Live Test (delete me)", null,
+            "<html><body><h1>Live test</h1><ol><li>One</li><li>Two</li></ol></body></html>");
         assertNotNull(docId);
         assertFalse(docId.isEmpty());
-        System.out.println("LIVE TEST: Created doc https://docs.google.com/document/d/" + docId + "/edit");
+        System.out.println("LIVE TEST: https://docs.google.com/document/d/" + docId + "/edit");
     }
 }

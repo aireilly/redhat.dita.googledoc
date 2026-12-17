@@ -33,4 +33,13 @@ if [ -z "${GOOGLE_OAUTH_ACCESS_TOKEN:-}" ] && [ -z "${GOOGLE_APPLICATION_CREDENT
 fi
 
 # Draft comments render by default. Pass --args.draft=no to hide them.
-exec dita --input="$input" --format=googledoc --output=/tmp/out --args.draft=yes "$@"
+export DITA_GOOGLEDOC_CONTAINER=1
+dita --input="$input" --format=googledoc --output=/tmp/out --args.draft=yes "$@"
+
+cat <<BANNER
+
+==============================================================
+ Google Doc ready:
+ $(cat /tmp/out/googledoc-url.txt)
+==============================================================
+BANNER
