@@ -35,6 +35,27 @@ Extra arguments pass straight through to `dita`, for example:
       quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap \
       --googledoc.doc.id=<doc_id> --filter=prod.ditaval
 
+## Draft comments
+
+Each `<draft-comment>` becomes a real Google Docs comment.
+The body text gets a yellow, bold marker where the comment sat, for example `[Draft comment 1: reviewer]`.
+The comment itself lands in the comments panel with its author, disposition, and time, and quotes the marker so you can match the two up.
+
+The Drive API can't attach a comment to a range of text in a Google Doc, so the comments show up unanchored.
+*That's why the markers exist.*
+
+`<required-cleanup>` content renders inline after a yellow `[Required cleanup]` marker.
+
+The container shows draft content by default.
+To hide it, add `--args.draft=no`, for example:
+
+    podman run --rm -v "$PWD:/work:z" \
+      -e GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
+      quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap --args.draft=no
+
+When you update an existing doc with `--googledoc.doc.id`, the plugin first deletes the draft comments it posted last time, so they don't pile up.
+It only touches your own comments that start with `Draft comment <n>`.
+
 ## Notes
 
 - The container only sees the current directory, so every file your map references must sit at or below it.
@@ -56,6 +77,9 @@ Extra arguments pass straight through to `dita`, for example:
 DITAVAL include and exclude filtering works through the standard `--filter` option.
 Flagging doesn't.
 
+Draft content follows the standard `--args.draft` option.
+It defaults to `yes` in the container and `no` everywhere else, the same as the other DITA-OT formats.
+
 ## Running without the container
 
 You need DITA-OT 4.2 or later and Java 17 or later.
@@ -69,14 +93,13 @@ For CI, pass a service account with `--googledoc.auth.type=service --googledoc.c
 
 ## What renders
 
-Topics (concept, task, reference) with nested hierarchy, short descriptions, sections, paragraphs, bold, italic, underline, and monospace, lists, definition lists, CALS and simple tables, choice tables, code blocks, notes, hazard statements, images, external links, footnotes, task steps, and related links.
+Topics (concept, task, reference) with nested hierarchy, short descriptions, sections, paragraphs, bold, italic, underline, and monospace, lists, definition lists, CALS and simple tables, choice tables, code blocks, notes, hazard statements, images, external links, footnotes, task steps, related links, and draft comments.
 
 ## Known limitations
 
 - Index terms, prolog metadata, `titlealts`, `desc`, and `linkpool` are dropped.
 - `sup`, `sub`, `q`, `ph`, `keyword`, `menucascade`, and most domain inlines render as plain text.
 - `sl`, `parml`, and `lines` flatten to run-on text. `object`, `video`, `svg-container`, and `mathml` lose their structure.
-- `draft-comment` and `required-cleanup` leak into the output.
 - Table cell spans and `colspec` widths are ignored, and block content in cells flattens to plain text.
 - Internal cross-references render as text, not links.
 - Footnotes render inline as `[n: text]`.

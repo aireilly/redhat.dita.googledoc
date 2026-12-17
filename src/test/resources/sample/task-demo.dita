@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
 <task id="task-demo">
   <title>Installing the Plugin</title>
   <shortdesc>This task walks you through installing and configuring the
@@ -40,8 +41,8 @@
         <cmd>Choose an authentication method.</cmd>
         <choicetable>
           <chhead>
-            <choption>Method</choption>
-            <chdesc>When to use</chdesc>
+            <choptionhd>Method</choptionhd>
+            <chdeschd>When to use</chdeschd>
           </chhead>
           <chrow>
             <choption>gcloud CLI</choption>

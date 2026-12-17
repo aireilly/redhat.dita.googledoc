@@ -17,6 +17,34 @@ public class DitaToGoogleDocMapper {
     private int currentIndex = 1;
     private int nestingLevel = 0;
     private int footnoteCounter = 0;
+    private boolean includeDraft = false;
+    private final List<DraftComment> draftComments = new ArrayList<>();
+
+    /** A rendered draft-comment, for posting as a Google Docs comment after the body is written. */
+    public record DraftComment(int number, String author, String disposition,
+                               String time, String text) {
+
+        /** The highlighted marker inserted in the body text. */
+        public String marker() {
+            return author.isEmpty()
+                ? "[Draft comment " + number + "]"
+                : "[Draft comment " + number + ": " + author + "]";
+        }
+
+        /** The comment body posted to the Google Docs comments panel. */
+        public String commentContent() {
+            List<String> details = new ArrayList<>();
+            if (!author.isEmpty()) details.add(author);
+            if (!disposition.isEmpty()) details.add(disposition);
+            if (!time.isEmpty()) details.add(time);
+            String header = "Draft comment " + number
+                + (details.isEmpty() ? "" : " (" + String.join(", ", details) + ")");
+            return header + ":\n\n" + text;
+        }
+    }
+
+    private static final OptionalColor DRAFT_HIGHLIGHT = new OptionalColor().setColor(
+        new Color().setRgbColor(new RgbColor().setRed(1.0f).setGreen(0.95f).setBlue(0.6f)));
 
     public DitaToGoogleDocMapper(GoogleDocStyleMapper styleMapper, ImageHandler imageHandler) {
         this.styleMapper = styleMapper;
@@ -27,6 +55,17 @@ public class DitaToGoogleDocMapper {
         this.currentIndex = 1;
         this.nestingLevel = 0;
         this.footnoteCounter = 0;
+        this.draftComments.clear();
+    }
+
+    /** Render draft-comment and required-cleanup content, like DITA-OT's args.draft=yes. */
+    public void setIncludeDraft(boolean includeDraft) {
+        this.includeDraft = includeDraft;
+    }
+
+    /** Draft comments rendered so far, in document order. */
+    public List<DraftComment> getDraftComments() {
+        return List.copyOf(draftComments);
     }
 
     public List<Request> mapTopic(Document topicDoc, int topicDepth) {
@@ -92,6 +131,16 @@ public class DitaToGoogleDocMapper {
                 processInlineChildren(element, requests);
             case "related-links" ->
                 processRelatedLinks(element, requests);
+            case "draft-comment" -> {
+                if (processDraftComment(element, requests)) insertText("\n", requests);
+            }
+            case "required-cleanup" -> {
+                if (includeDraft) {
+                    insertHighlighted("[Required cleanup] ", requests);
+                    processInlineChildren(element, requests);
+                    insertText("\n", requests);
+                }
+            }
             default ->
                 processChildren(element, topicDepth, requests, listType);
         }
@@ -370,6 +419,34 @@ public class DitaToGoogleDocMapper {
                 .setFields("bold")));
     }
 
+    /**
+     * Inserts a highlighted marker for a draft-comment and records its text for the
+     * comments panel. Returns false when draft content is excluded.
+     */
+    private boolean processDraftComment(Element element, List<Request> requests) {
+        if (!includeDraft) return false;
+
+        DraftComment comment = new DraftComment(
+            draftComments.size() + 1,
+            element.getAttribute("author").trim(),
+            element.getAttribute("disposition").trim(),
+            element.getAttribute("time").trim(),
+            normalizeWhitespace(getTextContent(element)).trim());
+        draftComments.add(comment);
+        insertHighlighted(comment.marker(), requests);
+        return true;
+    }
+
+    private void insertHighlighted(String text, List<Request> requests) {
+        int start = currentIndex;
+        insertText(text, requests);
+        requests.add(new Request().setUpdateTextStyle(
+            new UpdateTextStyleRequest()
+                .setTextStyle(new TextStyle().setBold(true).setBackgroundColor(DRAFT_HIGHLIGHT))
+                .setRange(new Range().setStartIndex(start).setEndIndex(currentIndex))
+                .setFields("bold,backgroundColor")));
+    }
+
     private void processTaskSection(Element element, int topicDepth,
                                      List<Request> requests) {
         Element titleChild = getFirstChildByTag(element, "title");
@@ -406,8 +483,10 @@ public class DitaToGoogleDocMapper {
         Element chhead = getFirstChildByTag(element, "chhead");
         if (chhead != null) {
             List<String> headerRow = new ArrayList<>();
-            Element choption = getFirstChildByTag(chhead, "choption");
-            Element chdesc = getFirstChildByTag(chhead, "chdesc");
+            Element choption = getFirstChildByTag(chhead, "choptionhd");
+            if (choption == null) choption = getFirstChildByTag(chhead, "choption");
+            Element chdesc = getFirstChildByTag(chhead, "chdeschd");
+            if (chdesc == null) chdesc = getFirstChildByTag(chhead, "chdesc");
             headerRow.add(choption != null ? getTextContent(choption) : "Option");
             headerRow.add(chdesc != null ? getTextContent(chdesc) : "Description");
             cellContents.add(headerRow);
@@ -777,6 +856,19 @@ public class DitaToGoogleDocMapper {
         String tag = childElement.getTagName();
 
         if (SKIP_ELEMENTS.contains(tag)) {
+            return;
+        }
+
+        if ("draft-comment".equals(tag)) {
+            processDraftComment(childElement, requests);
+            return;
+        }
+
+        if ("required-cleanup".equals(tag)) {
+            if (includeDraft) {
+                insertHighlighted("[Required cleanup] ", requests);
+                processInlineChildren(childElement, requests);
+            }
             return;
         }
 

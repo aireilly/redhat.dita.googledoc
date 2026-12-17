@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE concept PUBLIC "-//OASIS//DTD DITA Concept//EN" "concept.dtd">
 <concept id="elements-demo">
   <title>Element Rendering Demo</title>
   <abstract>
     <p>This topic demonstrates all supported DITA elements rendered as
-    Google Docs content.</p>
+    Google Docs content.<draft-comment author="reviewer" disposition="open">Confirm
+    that every element in the README list appears below.</draft-comment></p>
     <shortdesc>Each section below showcases a different element type with
     its expected visual output.</shortdesc>
   </abstract>
@@ -128,11 +130,14 @@ BUILD SUCCESSFUL in 8s</screen>
       </dl>
     </section>
 
-    <note type="tip">Use <codeph>--filter=conditions.ditaval</codeph> to
+    <section>
+      <title>Notes</title>
+      <note type="tip">Use <codeph>--filter=conditions.ditaval</codeph> to
     apply DITAVAL filtering during the transformation.</note>
 
-    <note type="warning">The Google Docs API has rate limits. For large
+      <note type="warning">The Google Docs API has rate limits. For large
     documents, the plugin automatically batches requests and retries on
     throttling errors.</note>
+    </section>
   </conbody>
 </concept>

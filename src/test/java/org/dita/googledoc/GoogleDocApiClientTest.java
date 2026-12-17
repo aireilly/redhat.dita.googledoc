@@ -56,4 +56,13 @@ class GoogleDocApiClientTest {
         List<List<Request>> chunks = GoogleDocApiClient.chunkRequests(List.of(), 500);
         assertTrue(chunks.isEmpty());
     }
+
+    @Test
+    void isDraftCommentContent_matchesOnlyPluginComments() {
+        assertTrue(GoogleDocApiClient.isDraftCommentContent("Draft comment 3 (aidan):\n\nText"));
+        assertTrue(GoogleDocApiClient.isDraftCommentContent("Draft comment 12:\n\nText"));
+        assertFalse(GoogleDocApiClient.isDraftCommentContent("Draft comment about tone"));
+        assertFalse(GoogleDocApiClient.isDraftCommentContent("Looks good"));
+        assertFalse(GoogleDocApiClient.isDraftCommentContent(null));
+    }
 }

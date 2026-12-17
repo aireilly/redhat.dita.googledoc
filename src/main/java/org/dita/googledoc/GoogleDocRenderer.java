@@ -24,7 +24,7 @@ public class GoogleDocRenderer {
         if (args.length < 2) {
             System.err.println(
                 "Usage: GoogleDocRenderer <tempDir> <inputMap> [credentials] [authType] " +
-                "[docId] [folderId] [tokenDir] [imageMaxWidth]");
+                "[docId] [folderId] [tokenDir] [imageMaxWidth] [draft]");
             System.exit(1);
         }
 
@@ -37,10 +37,11 @@ public class GoogleDocRenderer {
         String tokenDir = args.length > 6 && !args[6].isEmpty() ? args[6] : null;
         double imageMaxWidth = args.length > 7 && !args[7].isEmpty()
             ? Double.parseDouble(args[7]) : 468.0;
+        boolean includeDraft = args.length > 8 && "yes".equalsIgnoreCase(args[8].trim());
 
         try {
             run(tempDir, inputMap, credentialsPath, authType,
-                docId, folderId, tokenDir, imageMaxWidth);
+                docId, folderId, tokenDir, imageMaxWidth, includeDraft);
         } catch (Exception e) {
             System.err.println("ERROR: " + e.getMessage());
             e.printStackTrace();
@@ -51,6 +52,14 @@ public class GoogleDocRenderer {
     static void run(String tempDir, String inputMap, String credentialsPath,
                     String authType, String docId, String folderId,
                     String tokenDir, double imageMaxWidth)
+            throws IOException, GeneralSecurityException {
+        run(tempDir, inputMap, credentialsPath, authType, docId, folderId,
+            tokenDir, imageMaxWidth, false);
+    }
+
+    static void run(String tempDir, String inputMap, String credentialsPath,
+                    String authType, String docId, String folderId,
+                    String tokenDir, double imageMaxWidth, boolean includeDraft)
             throws IOException, GeneralSecurityException {
 
         String resolvedMapPath = findResolvedMap(tempDir, inputMap);
@@ -67,6 +76,7 @@ public class GoogleDocRenderer {
         if (docId != null) {
             System.out.println("Updating existing document: " + docId);
             apiClient.clearDocument(docId);
+            apiClient.deleteDraftComments(docId);
         } else {
             docId = apiClient.createDocument(mapTitle, folderId);
             System.out.println("Created new document: " + docId);
@@ -75,6 +85,7 @@ public class GoogleDocRenderer {
         ImageHandler imageHandler = new ImageHandler(apiClient, tempDir, folderId, imageMaxWidth);
         GoogleDocStyleMapper styleMapper = new GoogleDocStyleMapper();
         DitaToGoogleDocMapper mapper = new DitaToGoogleDocMapper(styleMapper, imageHandler);
+        mapper.setIncludeDraft(includeDraft);
 
         List<Request> allRequests = new ArrayList<>();
         String mapDir = Path.of(resolvedMapPath).getParent().toString();
@@ -99,6 +110,13 @@ public class GoogleDocRenderer {
 
         if (!allRequests.isEmpty()) {
             apiClient.executeBatchUpdate(docId, allRequests);
+        }
+
+        List<DitaToGoogleDocMapper.DraftComment> draftComments = mapper.getDraftComments();
+        if (!draftComments.isEmpty()) {
+            int added = apiClient.addDraftComments(docId, draftComments);
+            System.out.println("Added " + added + " of " + draftComments.size()
+                + " draft comment(s) to the comments panel.");
         }
 
         String docUrl = "https://docs.google.com/document/d/" + docId + "/edit";

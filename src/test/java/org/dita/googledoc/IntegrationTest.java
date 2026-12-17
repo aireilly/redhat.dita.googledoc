@@ -49,8 +49,7 @@ class IntegrationTest {
 
         for (GoogleDocRenderer.TopicRef ref : refs) {
             String topicPath = Path.of(mapDir, ref.href()).toString();
-            org.w3c.dom.Document topicDoc = javax.xml.parsers.DocumentBuilderFactory
-                .newInstance().newDocumentBuilder()
+            org.w3c.dom.Document topicDoc = noDtdFactory().newDocumentBuilder()
                 .parse(new org.xml.sax.InputSource(topicPath));
             allRequests.addAll(mapper.mapTopic(topicDoc, ref.depth()));
         }
@@ -93,14 +92,14 @@ class IntegrationTest {
         assertEquals("intro.dita", refs.get(0).href());
         assertEquals(0, refs.get(0).depth(), "preface inside frontmatter container");
 
-        assertEquals("intro.dita", refs.get(1).href());
-        assertEquals(0, refs.get(1).depth(), "part at top level");
+        assertEquals("task-demo.dita", refs.get(1).href());
+        assertEquals(0, refs.get(1).depth(), "chapter at top level");
 
-        assertEquals("features.dita", refs.get(2).href());
-        assertEquals(1, refs.get(2).depth(), "chapter inside part");
+        assertEquals("intro.dita", refs.get(2).href());
+        assertEquals(0, refs.get(2).depth(), "part at top level");
 
-        assertEquals("task-demo.dita", refs.get(3).href());
-        assertEquals(0, refs.get(3).depth(), "chapter at top level");
+        assertEquals("features.dita", refs.get(3).href());
+        assertEquals(1, refs.get(3).depth(), "chapter inside part");
 
         assertEquals("elements-demo.dita", refs.get(4).href());
         assertEquals(0, refs.get(4).depth(), "appendix at top level");
@@ -120,5 +119,13 @@ class IntegrationTest {
         GoogleDocRenderer.run(
             mapDir, mapPath, credentialsPath, authType,
             null, folderId, null, 468.0);
+    }
+
+    /** Samples declare DITA DOCTYPEs; skip loading the DTDs, as the renderer does. */
+    private static javax.xml.parsers.DocumentBuilderFactory noDtdFactory() throws Exception {
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setFeature(
+            "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        return factory;
     }
 }

@@ -32,4 +32,5 @@ if [ -z "${GOOGLE_OAUTH_ACCESS_TOKEN:-}" ] && [ -z "${GOOGLE_APPLICATION_CREDENT
   exit 1
 fi
 
-exec dita --input="$input" --format=googledoc --output=/tmp/out "$@"
+# Draft comments render by default. Pass --args.draft=no to hide them.
+exec dita --input="$input" --format=googledoc --output=/tmp/out --args.draft=yes "$@"

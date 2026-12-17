@@ -7,6 +7,7 @@
     <property name="googledoc.doc.id" value=""/>
     <property name="googledoc.folder.id" value=""/>
     <property name="googledoc.image.max.width" value="468"/>
+    <property name="args.draft" value="no"/>
     <property name="googledoc.token.dir"
               value="${user.home}/.dita-googledoc/tokens"/>
   </target>
@@ -31,6 +32,7 @@
       <arg value="${googledoc.folder.id}"/>
       <arg value="${googledoc.token.dir}"/>
       <arg value="${googledoc.image.max.width}"/>
+      <arg value="${args.draft}"/>
     </java>
 
     <loadfile property="googledoc.result.url"

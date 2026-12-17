@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE bookmap PUBLIC "-//OASIS//DTD DITA BookMap//EN" "bookmap.dtd">
 <bookmap>
   <title>Sample Bookmap</title>
   <frontmatter>
     <preface href="intro.dita"/>
   </frontmatter>
+  <chapter href="task-demo.dita"/>
   <part href="intro.dita">
     <chapter href="features.dita"/>
   </part>
-  <chapter href="task-demo.dita"/>
   <appendix href="elements-demo.dita"/>
 </bookmap>

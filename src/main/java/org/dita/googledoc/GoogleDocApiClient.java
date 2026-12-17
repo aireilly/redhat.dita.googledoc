@@ -136,6 +136,69 @@ public class GoogleDocApiClient {
         return "https://drive.google.com/uc?id=" + uploaded.getId();
     }
 
+    /**
+     * Posts draft comments to the Google Docs comments panel. The Drive API cannot anchor
+     * comments to a text range in Google Docs, so each comment quotes its inline marker.
+     * Returns the number of comments created.
+     */
+    public int addDraftComments(String docId, List<DitaToGoogleDocMapper.DraftComment> comments) {
+        int created = 0;
+        for (DitaToGoogleDocMapper.DraftComment c : comments) {
+            try {
+                driveService.comments().create(docId,
+                    new com.google.api.services.drive.model.Comment()
+                        .setContent(c.commentContent())
+                        .setQuotedFileContent(
+                            new com.google.api.services.drive.model.Comment.QuotedFileContent()
+                                .setMimeType("text/plain")
+                                .setValue(c.marker())))
+                    .setFields("id")
+                    .execute();
+                created++;
+            } catch (IOException e) {
+                System.err.println("WARNING: Could not add " + c.marker() + " as a comment: "
+                    + e.getMessage());
+            }
+        }
+        return created;
+    }
+
+    /**
+     * Deletes draft comments that an earlier run of this plugin posted, so updating an
+     * existing document does not pile up stale comments. Only your own comments whose
+     * text starts with "Draft comment N" are removed.
+     */
+    public void deleteDraftComments(String docId) {
+        try {
+            String pageToken = null;
+            do {
+                var page = driveService.comments().list(docId)
+                    .setFields("nextPageToken,comments(id,content,deleted,author(me))")
+                    .setPageSize(100)
+                    .setPageToken(pageToken)
+                    .execute();
+                if (page.getComments() != null) {
+                    for (var comment : page.getComments()) {
+                        boolean mine = comment.getAuthor() != null
+                            && Boolean.TRUE.equals(comment.getAuthor().getMe());
+                        if (mine && !Boolean.TRUE.equals(comment.getDeleted())
+                                && isDraftCommentContent(comment.getContent())) {
+                            driveService.comments().delete(docId, comment.getId()).execute();
+                        }
+                    }
+                }
+                pageToken = page.getNextPageToken();
+            } while (pageToken != null);
+        } catch (IOException e) {
+            System.err.println("WARNING: Could not remove earlier draft comments: "
+                + e.getMessage());
+        }
+    }
+
+    static boolean isDraftCommentContent(String content) {
+        return content != null && content.matches("(?s)^Draft comment \\d+[ :(].*");
+    }
+
     public Docs getDocsService() {
         return docsService;
     }
