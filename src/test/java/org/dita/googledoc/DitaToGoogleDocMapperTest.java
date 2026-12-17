@@ -1063,45 +1063,25 @@ class DitaToGoogleDocMapperTest {
 
     @Test
     void mapTopic_draftComment_hiddenByDefault() throws Exception {
-        List<Request> requests = mapper.mapTopic(parseXml(DRAFT_TOPIC), 0);
-
-        String text = allText(requests);
+        String text = allText(mapper.mapTopic(parseXml(DRAFT_TOPIC), 0));
         assertFalse(text.contains("Check this value."));
         assertFalse(text.contains("Draft comment"));
         assertFalse(text.contains("Block comment."));
         assertFalse(text.contains("Fix me."));
-        assertTrue(mapper.getDraftComments().isEmpty());
     }
 
     @Test
-    void mapTopic_draftComment_markerAndRecordedComment() throws Exception {
+    void mapTopic_draftComment_inlineWithLabelAndHighlight() throws Exception {
         mapper.setIncludeDraft(true);
         List<Request> requests = mapper.mapTopic(parseXml(DRAFT_TOPIC), 0);
 
         String text = allText(requests);
-        assertTrue(text.contains("Before[Draft comment 1: aidan] after."));
-        assertTrue(text.contains("[Draft comment 2]\n"));
-        assertFalse(text.contains("Check this value."), "comment text goes to the comments panel, not the body");
-        assertTrue(text.contains("[Required cleanup]"));
-        assertTrue(text.contains("Fix me."));
-
-        List<DitaToGoogleDocMapper.DraftComment> comments = mapper.getDraftComments();
-        assertEquals(2, comments.size());
-        assertEquals("Draft comment 1 (aidan, open):\n\nCheck this value.",
-            comments.get(0).commentContent());
-        assertEquals("Draft comment 2:\n\nBlock comment.", comments.get(1).commentContent());
+        assertTrue(text.contains("Before[Draft comment (aidan, open): Check this value.] after."));
+        assertTrue(text.contains("[Draft comment: Block comment.]\n"));
+        assertTrue(text.contains("[Required cleanup] Fix me."));
 
         assertTrue(requests.stream().anyMatch(r ->
             r.getUpdateTextStyle() != null
-            && r.getUpdateTextStyle().getTextStyle().getBackgroundColor() != null
-            && "bold,backgroundColor".equals(r.getUpdateTextStyle().getFields())));
-    }
-
-    @Test
-    void resetIndex_clearsDraftComments() throws Exception {
-        mapper.setIncludeDraft(true);
-        mapper.mapTopic(parseXml(DRAFT_TOPIC), 0);
-        mapper.resetIndex();
-        assertTrue(mapper.getDraftComments().isEmpty());
+            && "italic,backgroundColor".equals(r.getUpdateTextStyle().getFields())));
     }
 }

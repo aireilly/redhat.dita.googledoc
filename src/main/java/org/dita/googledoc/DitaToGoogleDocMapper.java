@@ -18,30 +18,6 @@ public class DitaToGoogleDocMapper {
     private int nestingLevel = 0;
     private int footnoteCounter = 0;
     private boolean includeDraft = false;
-    private final List<DraftComment> draftComments = new ArrayList<>();
-
-    /** A rendered draft-comment, for posting as a Google Docs comment after the body is written. */
-    public record DraftComment(int number, String author, String disposition,
-                               String time, String text) {
-
-        /** The highlighted marker inserted in the body text. */
-        public String marker() {
-            return author.isEmpty()
-                ? "[Draft comment " + number + "]"
-                : "[Draft comment " + number + ": " + author + "]";
-        }
-
-        /** The comment body posted to the Google Docs comments panel. */
-        public String commentContent() {
-            List<String> details = new ArrayList<>();
-            if (!author.isEmpty()) details.add(author);
-            if (!disposition.isEmpty()) details.add(disposition);
-            if (!time.isEmpty()) details.add(time);
-            String header = "Draft comment " + number
-                + (details.isEmpty() ? "" : " (" + String.join(", ", details) + ")");
-            return header + ":\n\n" + text;
-        }
-    }
 
     private static final OptionalColor DRAFT_HIGHLIGHT = new OptionalColor().setColor(
         new Color().setRgbColor(new RgbColor().setRed(1.0f).setGreen(0.95f).setBlue(0.6f)));
@@ -55,17 +31,11 @@ public class DitaToGoogleDocMapper {
         this.currentIndex = 1;
         this.nestingLevel = 0;
         this.footnoteCounter = 0;
-        this.draftComments.clear();
     }
 
     /** Render draft-comment and required-cleanup content, like DITA-OT's args.draft=yes. */
     public void setIncludeDraft(boolean includeDraft) {
         this.includeDraft = includeDraft;
-    }
-
-    /** Draft comments rendered so far, in document order. */
-    public List<DraftComment> getDraftComments() {
-        return List.copyOf(draftComments);
     }
 
     public List<Request> mapTopic(Document topicDoc, int topicDepth) {
@@ -420,20 +390,37 @@ public class DitaToGoogleDocMapper {
     }
 
     /**
-     * Inserts a highlighted marker for a draft-comment and records its text for the
-     * comments panel. Returns false when draft content is excluded.
+     * Renders a draft-comment inline as highlighted italic text with a bold label, for
+     * example "[Draft comment (jdoe, open): Check this value.]". Returns false when
+     * draft content is excluded.
      */
     private boolean processDraftComment(Element element, List<Request> requests) {
         if (!includeDraft) return false;
 
-        DraftComment comment = new DraftComment(
-            draftComments.size() + 1,
-            element.getAttribute("author").trim(),
-            element.getAttribute("disposition").trim(),
-            element.getAttribute("time").trim(),
-            normalizeWhitespace(getTextContent(element)).trim());
-        draftComments.add(comment);
-        insertHighlighted(comment.marker(), requests);
+        List<String> details = new ArrayList<>();
+        for (String attr : List.of("author", "disposition", "time")) {
+            String value = element.getAttribute(attr).trim();
+            if (!value.isEmpty()) details.add(value);
+        }
+        String label = "[Draft comment"
+            + (details.isEmpty() ? "" : " (" + String.join(", ", details) + ")") + ": ";
+        String text = normalizeWhitespace(getTextContent(element)).trim();
+
+        int start = currentIndex;
+        insertText(label, requests);
+        int labelEnd = currentIndex;
+        insertText(text + "]", requests);
+
+        requests.add(new Request().setUpdateTextStyle(
+            new UpdateTextStyleRequest()
+                .setTextStyle(new TextStyle().setItalic(true).setBackgroundColor(DRAFT_HIGHLIGHT))
+                .setRange(new Range().setStartIndex(start).setEndIndex(currentIndex))
+                .setFields("italic,backgroundColor")));
+        requests.add(new Request().setUpdateTextStyle(
+            new UpdateTextStyleRequest()
+                .setTextStyle(new TextStyle().setBold(true))
+                .setRange(new Range().setStartIndex(start).setEndIndex(labelEnd))
+                .setFields("bold")));
         return true;
     }
 

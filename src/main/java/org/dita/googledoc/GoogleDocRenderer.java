@@ -65,7 +65,9 @@ public class GoogleDocRenderer {
         String resolvedMapPath = findResolvedMap(tempDir, inputMap);
 
         String mapTitle = parseMapTitle(resolvedMapPath);
-        List<TopicRef> topicRefs = parseTopicRefs(resolvedMapPath);
+        List<TopicRef> topicRefs = isMap(resolvedMapPath)
+            ? parseTopicRefs(resolvedMapPath)
+            : List.of(new TopicRef(Path.of(resolvedMapPath).getFileName().toString(), 0));
 
         System.out.println("Resolved " + topicRefs.size() + " topic(s) from map: " + mapTitle);
 
@@ -76,7 +78,6 @@ public class GoogleDocRenderer {
         if (docId != null) {
             System.out.println("Updating existing document: " + docId);
             apiClient.clearDocument(docId);
-            apiClient.deleteDraftComments(docId);
         } else {
             docId = apiClient.createDocument(mapTitle, folderId);
             System.out.println("Created new document: " + docId);
@@ -110,13 +111,6 @@ public class GoogleDocRenderer {
 
         if (!allRequests.isEmpty()) {
             apiClient.executeBatchUpdate(docId, allRequests);
-        }
-
-        List<DitaToGoogleDocMapper.DraftComment> draftComments = mapper.getDraftComments();
-        if (!draftComments.isEmpty()) {
-            int added = apiClient.addDraftComments(docId, draftComments);
-            System.out.println("Added " + added + " of " + draftComments.size()
-                + " draft comment(s) to the comments panel.");
         }
 
         String docUrl = "https://docs.google.com/document/d/" + docId + "/edit";
@@ -154,6 +148,18 @@ public class GoogleDocRenderer {
             return Path.of(mapPath).getFileName().toString().replaceFirst("\\.ditamap$", "");
         } catch (Exception e) {
             throw new IOException("Failed to parse map: " + mapPath, e);
+        }
+    }
+
+    /** True for maps and bookmaps; false for a topic passed directly as the input. */
+    static boolean isMap(String path) throws IOException {
+        try {
+            Element root = parseXml(path).getDocumentElement();
+            String cls = root.getAttribute("class");
+            return cls.contains(" map/map ")
+                || "map".equals(root.getTagName()) || "bookmap".equals(root.getTagName());
+        } catch (Exception e) {
+            throw new IOException("Failed to parse input: " + path, e);
         }
     }
 

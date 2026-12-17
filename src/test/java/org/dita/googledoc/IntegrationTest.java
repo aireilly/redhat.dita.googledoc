@@ -128,4 +128,14 @@ class IntegrationTest {
             "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
         return factory;
     }
+
+    @Test
+    void isMap_distinguishesMapsFromTopics() throws Exception {
+        String dir = Path.of(getClass().getResource("/sample/sample.ditamap").toURI())
+            .getParent().toString();
+        assertTrue(GoogleDocRenderer.isMap(Path.of(dir, "sample.ditamap").toString()));
+        assertTrue(GoogleDocRenderer.isMap(Path.of(dir, "sample-bookmap.ditamap").toString()));
+        assertFalse(GoogleDocRenderer.isMap(Path.of(dir, "intro.dita").toString()));
+        assertFalse(GoogleDocRenderer.isMap(Path.of(dir, "task-demo.dita").toString()));
+    }
 }

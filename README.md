@@ -37,13 +37,11 @@ Extra arguments pass straight through to `dita`, for example:
 
 ## Draft comments
 
-Each `<draft-comment>` becomes a real Google Docs comment.
-The body text gets a yellow, bold marker where the comment sat, for example `[Draft comment 1: reviewer]`.
-The comment itself lands in the comments panel with its author, disposition, and time, and quotes the marker so you can match the two up.
+Each `<draft-comment>` renders inline, right where it sits, in yellow-highlighted italics with a bold label, for example:
 
-The Drive API can't attach a comment to a range of text in a Google Doc, so the comments show up unanchored.
-*That's why the markers exist.*
+> **[Draft comment (reviewer, open):** *Check this value.]*
 
+The label carries the `author`, `disposition`, and `time` attributes when they're set.
 `<required-cleanup>` content renders inline after a yellow `[Required cleanup]` marker.
 
 The container shows draft content by default.
@@ -52,9 +50,6 @@ To hide it, add `--args.draft=no`, for example:
     podman run --rm -v "$PWD:/work:z" \
       -e GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
       quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap --args.draft=no
-
-When you update an existing doc with `--googledoc.doc.id`, the plugin first deletes the draft comments it posted last time, so they don't pile up.
-It only touches your own comments that start with `Draft comment <n>`.
 
 ## Notes
 
