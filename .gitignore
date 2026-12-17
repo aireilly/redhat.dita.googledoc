@@ -6,3 +6,4 @@ lib/
 .idea/
 *.iml
 tokens/
+!gradle/wrapper/gradle-wrapper.jar
