@@ -22,6 +22,6 @@ RUN ./gradlew --no-daemon --quiet bundlePlugin
 FROM ghcr.io/dita-ot/dita-ot:${DITA_OT_VERSION}
 COPY --from=build --chown=dita-ot:dita-ot /src/build/distributions/redhat.dita.googledoc-*.zip /tmp/plugin.zip
 RUN dita install /tmp/plugin.zip && rm /tmp/plugin.zip
-COPY --chmod=0755 container/entrypoint.sh /usr/local/bin/dita-googledoc
+COPY container/entrypoint.sh /usr/local/bin/dita-googledoc
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/dita-googledoc"]
