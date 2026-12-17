@@ -1,0 +1,16 @@
+#!/bin/sh
+# Host wrapper: renders a DITA map or topic to a Google Doc in a container.
+# Usage: dita-googledoc <map-or-topic> [dita options]
+# Run it from the directory that holds your DITA content.
+set -eu
+
+image=${DITA_GOOGLEDOC_IMAGE:-localhost/dita-googledoc}
+
+token=$(gcloud auth print-access-token) || {
+  echo "Run 'gcloud auth login --enable-gdrive-access' first." >&2
+  exit 1
+}
+
+exec podman run --rm -v "$PWD:/work:z" \
+  -e GOOGLE_OAUTH_ACCESS_TOKEN="$token" \
+  "$image" "$@"

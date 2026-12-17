@@ -33,14 +33,48 @@ To update an existing document instead of creating a new one:
     dita --input=mymap.ditamap --format=googledoc \
       --googledoc.doc.id=1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms
 
+## Running in a container
+
+You can render content without installing Java or DITA OT.
+The container builds the plugin, installs it into DITA OT, and prints the Google Doc URL.
+You only need `podman` and an authenticated `gcloud` session on the host.
+
+1. Build the image by running the following command:
+
+        podman build -t dita-googledoc .
+
+2. Authenticate with Google by running the following command:
+
+        gcloud auth login --enable-gdrive-access
+
+3. From the directory that holds your DITA content, render a map or topic by running the following command:
+
+        podman run --rm -v "$PWD:/work:z" \
+          -e GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
+          dita-googledoc guide.ditamap
+
+    The Google Doc URL prints at the end of the build.
+    Any extra arguments pass through to `dita`, for example:
+
+        podman run --rm -v "$PWD:/work:z" \
+          -e GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
+          dita-googledoc guide.ditamap --googledoc.doc.id=<doc_id> --filter=prod.ditaval
+
+Alternatively, copy `container/dita-googledoc` to a directory on your `PATH` and run `dita-googledoc guide.ditamap`.
+The wrapper fetches the token and mounts the current directory for you.
+
+The container mounts only the current directory, so every file the map references must sit at or below it.
+The access token is valid for about 60 minutes.
+
 ## Authentication
 
 The plugin authenticates automatically using a cascade of methods (tried in order):
 
-1. **gcloud CLI** (preferred) — uses your existing `gcloud auth` session. No files needed.
-2. **Application Default Credentials** — honors the `GOOGLE_APPLICATION_CREDENTIALS` environment variable or credentials configured via `gcloud auth application-default login`.
-3. **Interactive login** — if gcloud is installed but no session is active, opens a browser for Google sign-in.
-4. **Explicit credentials file** — pass a service account or OAuth client JSON directly.
+1. **Access token** — uses the `GOOGLE_OAUTH_ACCESS_TOKEN` environment variable if it is set. The container uses this method.
+2. **gcloud CLI** (preferred) — uses your existing `gcloud auth` session. No files needed.
+3. **Application Default Credentials** — honors the `GOOGLE_APPLICATION_CREDENTIALS` environment variable or credentials configured via `gcloud auth application-default login`.
+4. **Interactive login** — if gcloud is installed but no session is active, opens a browser for Google sign-in.
+5. **Explicit credentials file** — pass a service account or OAuth client JSON directly.
 
 ### Zero-config (gcloud)
 

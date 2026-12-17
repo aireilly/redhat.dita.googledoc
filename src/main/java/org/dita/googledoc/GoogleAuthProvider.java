@@ -26,9 +26,10 @@ import java.util.concurrent.TimeUnit;
  * Authenticates with Google APIs using a cascading strategy:
  *
  * 1. Explicit credentials file (service account or OAuth client JSON)
- * 2. gcloud CLI token (non-interactive)
- * 3. Application Default Credentials (ADC)
- * 4. Interactive gcloud login (opens browser)
+ * 2. GOOGLE_OAUTH_ACCESS_TOKEN environment variable
+ * 3. gcloud CLI token (non-interactive)
+ * 4. Application Default Credentials (ADC)
+ * 5. Interactive gcloud login (opens browser)
  */
 public final class GoogleAuthProvider {
 
@@ -38,6 +39,9 @@ public final class GoogleAuthProvider {
     );
 
     private static final int PROCESS_TIMEOUT_SECONDS = 30;
+
+    /** Pre-fetched OAuth access token, for example from `gcloud auth print-access-token` on a container host. */
+    static final String ACCESS_TOKEN_ENV = "GOOGLE_OAUTH_ACCESS_TOKEN";
 
     private GoogleAuthProvider() {}
 
@@ -65,6 +69,12 @@ public final class GoogleAuthProvider {
     }
 
     private static HttpRequestInitializer autoCredential() throws IOException {
+        String envToken = System.getenv(ACCESS_TOKEN_ENV);
+        if (envToken != null && !envToken.isBlank()) {
+            System.out.println("Authenticated via " + ACCESS_TOKEN_ENV + ".");
+            return tokenCredential(envToken.trim());
+        }
+
         boolean gcloudAvailable = hasGcloud();
 
         if (gcloudAvailable) {
