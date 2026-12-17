@@ -9,14 +9,15 @@ import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.List;
 
-/** Imports HTML into Google Docs through the Drive API, which converts it on upload. */
+/** Imports a .docx into Google Docs through the Drive API, which converts it on upload. */
 public class GoogleDocApiClient {
 
     static final String GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
+    static final String DOCX_MIME =
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final String APP_NAME = "DITA-OT-GoogleDoc-Plugin";
     private static final int MAX_RETRIES = 3;
     private static final long INITIAL_BACKOFF_MS = 1000;
@@ -37,13 +38,12 @@ public class GoogleDocApiClient {
     }
 
     /**
-     * Imports {@code html} as a Google Doc. With a {@code docId}, replaces that document's
+     * Imports {@code docx} as a Google Doc. With a {@code docId}, replaces that document's
      * content and keeps its URL; otherwise creates a new document. Returns the document ID.
      */
-    public String importHtml(String docId, String title, String folderId, String html)
+    public String importDocx(String docId, String title, String folderId, byte[] docx)
             throws IOException {
-        ByteArrayContent media = new ByteArrayContent(
-            "text/html", html.getBytes(StandardCharsets.UTF_8));
+        ByteArrayContent media = new ByteArrayContent(DOCX_MIME, docx);
 
         if (docId != null && !docId.isBlank()) {
             System.out.println("Replacing the content of document " + docId);

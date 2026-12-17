@@ -20,6 +20,8 @@ COPY src src
 RUN ./gradlew --no-daemon --quiet bundlePlugin
 
 FROM ghcr.io/dita-ot/dita-ot:${DITA_OT_VERSION}
+# pandoc converts the merged HTML to .docx. The pandoc/minimal image holds a static binary.
+COPY --from=docker.io/pandoc/minimal:3.8 /usr/local/bin/pandoc /usr/local/bin/pandoc
 COPY --from=build --chown=dita-ot:dita-ot /src/build/distributions/redhat.dita.googledoc-*.zip /tmp/plugin.zip
 RUN dita install /tmp/plugin.zip && rm /tmp/plugin.zip
 COPY container/entrypoint.sh /usr/local/bin/dita-googledoc

@@ -29,5 +29,8 @@
     <param name="googledoc.image.max.width"
            type="string"
            desc="Max image width in points (default: 468)"/>
+    <param name="googledoc.pandoc"
+           type="string"
+           desc="pandoc executable that converts the merged HTML to .docx (default: pandoc)"/>
   </transtype>
 </plugin>

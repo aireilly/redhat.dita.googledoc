@@ -7,13 +7,14 @@
     <property name="googledoc.doc.id" value=""/>
     <property name="googledoc.folder.id" value=""/>
     <property name="googledoc.image.max.width" value="468"/>
+    <property name="googledoc.pandoc" value="pandoc"/>
     <property name="googledoc.token.dir" value="${user.home}/.dita-googledoc/tokens"/>
     <!-- One merged document: no per-page navigation or related-link lists. -->
     <property name="args.rellinks" value="none"/>
     <property name="nav-toc" value="none"/>
   </target>
 
-  <!-- Generate HTML5, then merge the pages and import them as a Google Doc. -->
+  <!-- Generate HTML5, merge the pages, convert them to .docx, and import that as a Google Doc. -->
   <target name="dita2googledoc"
           depends="dita2googledoc.init, dita2html5, dita2googledoc.publish"/>
 
@@ -35,6 +36,7 @@
       <arg value="${googledoc.folder.id}"/>
       <arg value="${googledoc.token.dir}"/>
       <arg value="${googledoc.image.max.width}"/>
+      <arg value="${googledoc.pandoc}"/>
     </java>
 
     <loadfile property="googledoc.result.url"

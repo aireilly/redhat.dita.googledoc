@@ -2,8 +2,8 @@
 
 A DITA Open Toolkit plugin that renders a DITA map or topic as a Google Doc.
 
-It runs the standard DITA-OT HTML5 build, merges the pages into one document in map order, and lets Google Drive convert that HTML into a Google Doc.
-Lists, nesting, tables, code blocks, and inline formatting come through Google's own converter.
+It runs the standard DITA-OT HTML5 build, merges the pages into one document in map order, converts that to `.docx` with [pandoc](https://pandoc.org), and lets Google Drive import the `.docx` as a Google Doc.
+Lists, nesting, tables, code blocks, and inline formatting all come through, even for maps with hundreds of pages.
 
 Bug reports and contributions are welcome.
 
@@ -40,7 +40,7 @@ Extra arguments pass straight through to `dita`, for example:
 
 ## Draft comments
 
-Each `<draft-comment>` renders where it sits as a yellow-highlighted, italic block that starts with **Draft comment:** and the author.
+Each `<draft-comment>` renders where it sits as a yellow, italic block that starts with **Draft comment:** and the author.
 `<required-cleanup>` content gets the same highlight.
 
 The container shows draft content by default.
@@ -63,7 +63,8 @@ To hide it, add `--args.draft=no`, for example:
 | --- | --- | --- |
 | `googledoc.doc.id` |  | Replace the content of this existing doc instead of creating a new one. The URL stays the same. |
 | `googledoc.folder.id` |  | Drive folder for new docs. |
-| `googledoc.image.max.width` | `468` | Max image width in pixels. Wider images are scaled down. |
+| `googledoc.image.max.width` | `468` | Max image width in points. Wider images are scaled down. `468` is the full width of a page. |
+| `googledoc.pandoc` | `pandoc` | The pandoc executable. The container includes pandoc 3.8. |
 | `googledoc.credentials` |  | Service account or OAuth client JSON. Optional. |
 | `googledoc.auth.type` | `auto` | `auto`, `service`, or `oauth`. |
 | `googledoc.token.dir` | `~/.dita-googledoc/tokens` | OAuth refresh token storage. |
@@ -77,7 +78,7 @@ It defaults to `yes` in the container and `no` everywhere else, the same as the 
 
 ## Running without the container
 
-You need DITA-OT 4.2 or later and Java 17 or later.
+You need DITA-OT 4.2 or later, Java 17 or later, and pandoc 3 or later.
 
     ./gradlew bundlePlugin
     dita install build/distributions/redhat.dita.googledoc-1.0.0.zip
@@ -88,15 +89,26 @@ For CI, pass a service account with `--googledoc.auth.type=service --googledoc.c
 
 ## What renders
 
-Anything the DITA-OT HTML5 build produces, as Google's HTML import understands it.
+Anything the DITA-OT HTML5 build produces, as pandoc understands it.
 The plugin keeps the topics' nesting by shifting each page's headings down by its depth in the map.
 Topic heads with a navigation title become headings.
-Code blocks become grey boxes in Roboto Mono, including inside numbered steps.
+
+The look comes from the Word styles in `src/main/resources/org/dita/googledoc/reference.docx`:
+
+- Body text is Arial 11 pt.
+- Code blocks are grey boxes in Roboto Mono, including inside numbered steps. Inline code is Roboto Mono too.
+- Notes are pale blue blocks with a bold label.
+- Definition list terms are bold, with the description indented below.
+- Tables have grid lines.
+
+To change a style, edit `scripts/make-reference-docx.py`, run it, and commit the new `reference.docx`.
+
 Local images are embedded in the document, so nothing is uploaded or shared separately.
 
 ## Known limitations
 
-- DITA-OT's CSS doesn't travel with the HTML. The plugin adds a few inline styles (code font, bold note labels, draft highlights), and the rest is Google's default look.
+- DITA-OT's CSS doesn't travel with the HTML. Anything without a Word style in `reference.docx` gets pandoc's default look.
+- Code blocks lose syntax coloring and any bold or italic text inside them.
 - SVG and other images that Google Docs can't display become `[image: <path>]` or `[SVG image]` placeholders. Hazard statement icons are dropped.
 - Links to topics inside the map jump to that topic in the doc. Links to files outside the map become plain text.
 - Updating an existing doc with `googledoc.doc.id` replaces its whole content, so reviewers' comments on the old text lose their anchors.

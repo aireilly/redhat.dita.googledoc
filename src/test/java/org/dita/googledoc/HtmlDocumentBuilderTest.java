@@ -58,27 +58,29 @@ class HtmlDocumentBuilderTest {
     }
 
     @Test
-    void build_restylesDraftCommentsCodeAndNotes(@TempDir Path dir) throws Exception {
+    void build_tagsDraftCommentsCodeAndNotesForWordStyles(@TempDir Path dir) throws Exception {
         Path a = page(dir, "a.html", """
-            <article id="a"><h1>A</h1>
+            <article id="a"><h1 id="ariaid-title1">A</h1>
             <div class="draft-comment" style="background-color: #99FF99; border: 1pt black solid;">
               <strong>Draft comment: </strong>jdoe<br>Check this.</div>
-            <pre class="pre codeblock"><code>oc get pods</code></pre>
-            <p>Run <code class="ph codeph">oc</code>.</p>
+            <pre class="pre codeblock language-yaml"><code class="language-yaml">oc get pods</code></pre>
+            <p>Run <code class="ph codeph">oc</code> and press <kbd>Enter</kbd>.</p>
             <div class="note"><span class="note__title">Note:</span> Careful.</div>
             </article>""");
 
         Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)));
 
-        assertEquals(HtmlDocumentBuilder.DRAFT_STYLE, doc.selectFirst(".draft-comment").attr("style"));
+        var draft = doc.selectFirst(".draft-comment");
+        assertEquals(HtmlDocumentBuilder.DRAFT_STYLE, draft.attr("data-custom-style"));
+        assertFalse(draft.hasAttr("style"));
         var pre = doc.selectFirst("pre");
-        assertEquals("td", pre.parent().tagName(), "code blocks sit in a shaded table cell");
-        assertEquals(HtmlDocumentBuilder.CODE_CELL_STYLE, pre.parent().attr("style"));
-        assertEquals(HtmlDocumentBuilder.CODE_BLOCK_FONT, pre.selectFirst("> span").attr("style"));
         assertEquals("oc get pods", pre.text());
-        assertNull(doc.selectFirst("code"), "code elements become styled spans");
-        assertEquals(HtmlDocumentBuilder.CODE_FONT, doc.selectFirst("p span").attr("style"));
-        assertTrue(doc.selectFirst(".note__title").attr("style").contains("bold"));
+        assertFalse(pre.hasAttr("class"), "no language class, so no token coloring");
+        assertFalse(pre.selectFirst("code").hasAttr("class"));
+        assertEquals("Enter", doc.select("p code").last().text(), "kbd becomes code");
+        assertEquals(HtmlDocumentBuilder.NOTE_STYLE, doc.selectFirst("div.note").attr("data-custom-style"));
+        assertEquals("Note:", doc.selectFirst(".note__title > strong").text());
+        assertEquals("a", doc.selectFirst("h1").id(), "the topic heading carries the article id");
     }
 
     @Test
@@ -118,20 +120,6 @@ class HtmlDocumentBuilderTest {
         assertEquals("50", image.attr("height"));
         assertEquals(1, doc.select("img").size(), "a missing image becomes a text placeholder");
         assertTrue(doc.body().text().contains("[image: images/none.png]"));
-    }
-
-    @Test
-    void build_flattensDefinitionLists(@TempDir Path dir) throws Exception {
-        Path a = page(dir, "a.html", """
-            <article id="a"><h1>A</h1>
-            <dl class="dl"><dt class="dt dlterm">DITA</dt><dd class="dd"><p>An XML standard.</p></dd></dl>
-            </article>""");
-
-        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)));
-
-        assertNull(doc.selectFirst("dl, dt, dd"));
-        assertEquals("DITA", doc.selectFirst("p > strong").text());
-        assertTrue(doc.selectFirst("div[style*=margin-left]").text().contains("An XML standard."));
     }
 
     @Test

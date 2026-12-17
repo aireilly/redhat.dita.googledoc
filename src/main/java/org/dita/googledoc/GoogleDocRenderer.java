@@ -20,8 +20,8 @@ import java.util.Set;
 
 /**
  * Publishes DITA-OT HTML5 output as a Google Doc. Runs after the html5 pipeline: it walks
- * the resolved map in the temp directory, merges the generated pages in map order, and
- * imports the result through the Drive API.
+ * the resolved map in the temp directory, merges the generated pages in map order,
+ * converts the result to .docx with pandoc, and imports that through the Drive API.
  */
 public class GoogleDocRenderer {
 
@@ -32,7 +32,7 @@ public class GoogleDocRenderer {
         if (args.length < 1) {
             System.err.println(
                 "Usage: GoogleDocRenderer <tempDir> [credentials] [authType] " +
-                "[docId] [folderId] [tokenDir] [imageMaxWidth]");
+                "[docId] [folderId] [tokenDir] [imageMaxWidth] [pandoc]");
             System.exit(1);
         }
 
@@ -43,9 +43,11 @@ public class GoogleDocRenderer {
         String folderId = arg(args, 4, null);
         String tokenDir = arg(args, 5, null);
         double imageMaxWidth = Double.parseDouble(arg(args, 6, "468"));
+        String pandoc = arg(args, 7, "pandoc");
 
         try {
-            run(tempDir, credentialsPath, authType, docId, folderId, tokenDir, imageMaxWidth);
+            run(tempDir, credentialsPath, authType, docId, folderId, tokenDir, imageMaxWidth,
+                pandoc);
         } catch (Exception e) {
             System.err.println("ERROR: " + e.getMessage());
             e.printStackTrace();
@@ -58,7 +60,7 @@ public class GoogleDocRenderer {
     }
 
     static void run(Path tempDir, String credentialsPath, String authType, String docId,
-                    String folderId, String tokenDir, double imageMaxWidth)
+                    String folderId, String tokenDir, double imageMaxWidth, String pandoc)
             throws IOException, GeneralSecurityException {
 
         Job job = readJob(tempDir);
@@ -70,11 +72,13 @@ public class GoogleDocRenderer {
         String html = HtmlDocumentBuilder.build(title, parts, imageMaxWidth);
         Path merged = tempDir.resolve("googledoc.html");
         Files.writeString(merged, html, StandardCharsets.UTF_8);
+        Path docx = tempDir.resolve("googledoc.docx");
+        DocxConverter.convert(pandoc, merged, docx);
 
         HttpRequestInitializer credential =
             GoogleAuthProvider.getCredential(credentialsPath, authType, tokenDir);
         GoogleDocApiClient apiClient = new GoogleDocApiClient(credential);
-        docId = apiClient.importHtml(docId, title, folderId, html);
+        docId = apiClient.importDocx(docId, title, folderId, Files.readAllBytes(docx));
 
         String docUrl = "https://docs.google.com/document/d/" + docId + "/edit";
         System.out.println("Google Doc URL: " + docUrl);

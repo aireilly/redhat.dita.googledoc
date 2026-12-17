@@ -17,9 +17,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Merges the HTML5 pages that DITA-OT generates for a map into one HTML document that
- * Google Drive can import as a Google Doc. Drive's converter handles lists, nesting,
- * tables, and inline formatting; this class only shapes the HTML so the import looks right.
+ * Merges the HTML5 pages that DITA-OT generates for a map into one HTML document for
+ * pandoc to convert to .docx. Elements that need a Word style from the reference.docx get
+ * a {@code data-custom-style} attribute, which pandoc maps to that paragraph style.
  */
 public final class HtmlDocumentBuilder {
 
@@ -32,16 +32,9 @@ public final class HtmlDocumentBuilder {
     /** A topichead or other title-only map entry. */
     public record Heading(String text, int depth) implements Part {}
 
-    /**
-     * Google's importer honors a single font name but falls back to Arial for a CSS font
-     * list such as {@code 'Courier New', monospace}, so name exactly one font.
-     */
-    static final String CODE_FONT = "font-family:Roboto Mono;";
-    static final String CODE_BLOCK_FONT = CODE_FONT + "font-size:9pt;";
-    static final String CODE_CELL_STYLE =
-        "background-color:#f3f3f3;border:1px solid #dddddd;padding:6pt;";
-    static final String DRAFT_STYLE =
-        "background-color:#fff299;font-style:italic;padding:2pt;";
+    /** Paragraph styles defined in reference.docx (see scripts/make-reference-docx.py). */
+    static final String DRAFT_STYLE = "Draft Comment";
+    static final String NOTE_STYLE = "Note";
 
     private static final Map<String, String> IMAGE_TYPES = Map.of(
         "png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg",
@@ -84,24 +77,35 @@ public final class HtmlDocumentBuilder {
                       double imageMaxWidth) {
         content.select("nav, header, footer, script, link, style, .related-links").remove();
         removeInlineSvg(content);
+        anchorTopicHeading(content);
         shiftHeadings(content, page.depth());
         styleDraftContent(content);
-        flattenDefinitionLists(content);
-        styleCode(content);
-        content.select(".note__title, .hazardstatement--title").forEach(e -> addStyle(e, "font-weight:bold;"));
+        styleNotes(content);
+        plainCode(content);
         rewriteLinks(content, pageAnchors);
         embedImages(content, page.htmlFile().getParent(), imageMaxWidth);
     }
 
     /**
-     * Google's importer drops every style in a document that contains inline SVG, so the
-     * decorative hazard symbols go, and any other inline SVG becomes a placeholder.
+     * Word can't show inline SVG, so the decorative hazard symbols go, and any other
+     * inline SVG becomes a placeholder.
      */
     static void removeInlineSvg(Element content) {
         content.select("svg.hazardsymbol").remove();
         for (Element svg : content.select("svg")) {
             svg.replaceWith(new Element("span").text("[SVG image]"));
         }
+    }
+
+    /**
+     * pandoc drops the id of an {@code <article>}, so links to a whole topic would break.
+     * The topic's title heading takes the article id instead of DITA-OT's
+     * {@code ariaid-title} id, which repeats on every page.
+     */
+    static void anchorTopicHeading(Element content) {
+        if (content.id().isEmpty()) return;
+        Element heading = content.selectFirst("h1, h2, h3, h4, h5, h6");
+        if (heading != null) heading.id(content.id());
     }
 
     /** Pushes each heading down by the page's depth in the map, so nesting survives the merge. */
@@ -118,53 +122,34 @@ public final class HtmlDocumentBuilder {
     }
 
     /**
-     * Code blocks become a grey one-cell table, which Google Docs keeps as a shaded box,
-     * even inside a numbered step. In a table cell the importer ignores fonts set on
-     * {@code <pre>} or {@code <code>} but honors a {@code <span>}, so the code font goes on a
-     * span inside the {@code <pre>}, which keeps the line breaks and indentation. Inline
-     * code elements become styled spans for the same reason.
+     * Inline code elements become {@code <code>}, which pandoc gives the Verbatim Char
+     * style. Language classes go, so pandoc writes code blocks in the plain Source Code
+     * style instead of coloring tokens.
      */
-    static void styleCode(Element content) {
-        for (Element code : content.select("code, kbd, samp, tt")) {
-            if (code.closest("pre") == null) {
-                code.tagName("span").attr("style", CODE_FONT);
-            }
-        }
+    static void plainCode(Element content) {
+        content.select("kbd, samp, tt").tagName("code");
         for (Element pre : content.select("pre")) {
-            pre.select("code").unwrap();
-            Element span = new Element("span").attr("style", CODE_BLOCK_FONT);
-            span.appendChildren(new java.util.ArrayList<>(pre.childNodes()));
-            pre.clearAttributes().appendChild(span);
-
-            Element table = new Element("table").attr("style", "border-collapse:collapse;width:100%;");
-            pre.replaceWith(table);
-            table.appendElement("tr").appendElement("td").attr("style", CODE_CELL_STYLE)
-                .appendChild(pre);
+            pre.removeAttr("class");
+            pre.select("code").removeAttr("class");
         }
     }
 
-    /**
-     * Google's importer turns {@code <dt>} into a heading that swallows its {@code <dd>}, so
-     * definition lists become a bold term paragraph followed by an indented description.
-     */
-    static void flattenDefinitionLists(Element content) {
-        for (Element dt : content.select("dl > dt, dl > dlentry > dt")) {
-            Element term = new Element("p");
-            term.appendElement("strong").html(dt.html());
-            dt.replaceWith(term);
-        }
-        for (Element dd : content.select("dl > dd, dl > dlentry > dd")) {
-            dd.tagName("div").attr("style", "margin-left:36pt;");
-        }
-        for (Element dl : content.select("dl")) {
-            dl.tagName("div");
-        }
-    }
-
-    /** DITA-OT gives draft content a green box; restyle it as yellow highlighted italics. */
+    /** DITA-OT gives draft content a green box; the Draft Comment style makes it yellow italics. */
     static void styleDraftContent(Element content) {
         for (Element e : content.select(".draft-comment, .required-cleanup")) {
-            e.attr("style", DRAFT_STYLE);
+            e.tagName("div").removeAttr("style").attr("data-custom-style", DRAFT_STYLE);
+        }
+    }
+
+    /** Notes get the shaded Note style and a bold label. */
+    static void styleNotes(Element content) {
+        for (Element title : content.select(".note__title, .hazardstatement--title")) {
+            if (title.selectFirst("strong, b") == null) {
+                title.html("<strong>" + title.html() + "</strong>");
+            }
+        }
+        for (Element note : content.select("div.note")) {
+            note.attr("data-custom-style", NOTE_STYLE);
         }
     }
 
@@ -197,8 +182,9 @@ public final class HtmlDocumentBuilder {
     }
 
     /**
-     * Inlines local images as data URIs, so the import needs no public image hosting.
-     * Images wider than {@code maxWidth} points are scaled down.
+     * Inlines local images as data URIs, so the document needs no public image hosting.
+     * Images wider than {@code maxWidth} points are scaled down. pandoc runs at 72 dpi, so
+     * one pixel of width is one point on the page.
      */
     static void embedImages(Element content, Path baseDir, double maxWidth) {
         for (Element img : content.select("img[src]")) {
@@ -254,10 +240,5 @@ public final class HtmlDocumentBuilder {
         String name = file.getFileName().toString();
         int dot = name.lastIndexOf('.');
         return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
-    private static void addStyle(Element e, String style) {
-        String existing = e.attr("style");
-        e.attr("style", existing.isEmpty() ? style : existing + ";" + style);
     }
 }
