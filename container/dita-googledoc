@@ -4,7 +4,7 @@
 # Run it from the directory that holds your DITA content.
 set -eu
 
-image=${DITA_GOOGLEDOC_IMAGE:-localhost/dita-googledoc}
+image=${DITA_GOOGLEDOC_IMAGE:-quay.io/rhn_support_aireilly/redhat.dita.googledoc}
 
 token=$(gcloud auth print-access-token) || {
   echo "Run 'gcloud auth login --enable-gdrive-access' first." >&2

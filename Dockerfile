@@ -1,12 +1,12 @@
 # Renders DITA maps and topics as Google Docs.
 #
 # Build:
-#   podman build -t dita-googledoc .
+#   podman build -t quay.io/rhn_support_aireilly/redhat.dita.googledoc .
 #
 # Run from the directory that holds your DITA content:
 #   podman run --rm -v "$PWD:/work:z" \
 #     -e GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
-#     dita-googledoc guide.ditamap
+#     quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap
 
 ARG DITA_OT_VERSION=4.4.2
 
