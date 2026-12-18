@@ -11,6 +11,7 @@ import com.google.api.services.drive.model.File;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.List;
+import java.util.Set;
 
 /** Imports a .docx into Google Docs through the Drive API, which converts it on upload. */
 public class GoogleDocApiClient {
@@ -19,8 +20,13 @@ public class GoogleDocApiClient {
     static final String DOCX_MIME =
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final String APP_NAME = "DITA-OT-GoogleDoc-Plugin";
-    private static final int MAX_RETRIES = 3;
-    private static final long INITIAL_BACKOFF_MS = 1000;
+    /** Six tries 2, 4, 8, 16, and 32 seconds apart outlast Drive's per-minute quota. */
+    private static final int MAX_RETRIES = 6;
+    private static final long INITIAL_BACKOFF_MS = 2000;
+
+    /** The 403 reasons Drive gives for a quota, which clears within a minute. */
+    private static final Set<String> RATE_LIMIT_REASONS =
+        Set.of("rateLimitExceeded", "userRateLimitExceeded");
 
     private final Drive driveService;
 
@@ -72,8 +78,10 @@ public class GoogleDocApiClient {
             try {
                 return call.execute();
             } catch (GoogleJsonResponseException e) {
-                int status = e.getStatusCode();
-                if ((status == 429 || status >= 500) && attempt < MAX_RETRIES) {
+                if (isRetryable(e.getStatusCode(), reason(e)) && attempt < MAX_RETRIES) {
+                    System.out.println("Drive returned " + e.getStatusCode()
+                        + (reason(e) != null ? " (" + reason(e) + ")" : "")
+                        + ". Retrying in " + backoff / 1000 + " s.");
                     try {
                         Thread.sleep(backoff);
                     } catch (InterruptedException ie) {
@@ -86,5 +94,23 @@ public class GoogleDocApiClient {
                 }
             }
         }
+    }
+
+    /**
+     * True for errors that clear on their own: 429, 5xx, and the 403 that Drive returns
+     * when a per-minute quota runs out. The gcloud CLI's OAuth client shares one quota
+     * among all gcloud users, so that 403 can happen on any run.
+     */
+    static boolean isRetryable(int status, String reason) {
+        return status == 429 || status >= 500
+            || (status == 403 && reason != null && RATE_LIMIT_REASONS.contains(reason));
+    }
+
+    private static String reason(GoogleJsonResponseException e) {
+        if (e.getDetails() == null || e.getDetails().getErrors() == null
+                || e.getDetails().getErrors().isEmpty()) {
+            return null;
+        }
+        return e.getDetails().getErrors().get(0).getReason();
     }
 }
