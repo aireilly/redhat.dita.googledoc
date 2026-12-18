@@ -19,6 +19,7 @@ class DocxConverterTest {
         String styles = readEntry(copyReference(), "word/styles.xml");
         for (String style : new String[] {"Source Code", "Verbatim Char",
                 HtmlDocumentBuilder.DRAFT_STYLE, HtmlDocumentBuilder.NOTE_STYLE,
+                HtmlDocumentBuilder.NOTE_GAP_STYLE,
                 HtmlDocumentBuilder.BUILD_INFO_STYLE, HtmlDocumentBuilder.SOURCE_STYLE}) {
             assertTrue(styles.contains("w:val=\"" + style + "\""), style);
         }

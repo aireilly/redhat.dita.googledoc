@@ -58,6 +58,17 @@ NEW_STYLES = f"""
       <w:ind w:left="200"/>
     </w:pPr>
   </w:style>
+  <w:style w:type="paragraph" w:customStyle="1" w:styleId="NoteGap">
+    <w:name w:val="Note Gap"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>
+    </w:pPr>
+    <w:rPr>
+      <w:sz w:val="2"/>
+      <w:szCs w:val="2"/>
+    </w:rPr>
+  </w:style>
   <w:style w:type="paragraph" w:customStyle="1" w:styleId="BuildInfo">
     <w:name w:val="Build Info"/>
     <w:basedOn w:val="Normal"/>

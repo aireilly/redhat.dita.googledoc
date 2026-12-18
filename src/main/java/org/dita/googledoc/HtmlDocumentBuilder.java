@@ -79,6 +79,7 @@ public final class HtmlDocumentBuilder {
     /** Paragraph styles defined in reference.docx (see scripts/make-reference-docx.py). */
     static final String DRAFT_STYLE = "Draft Comment";
     static final String NOTE_STYLE = "Note";
+    static final String NOTE_GAP_STYLE = "Note Gap";
     static final String BUILD_INFO_STYLE = "Build Info";
     static final String SOURCE_STYLE = "Source Link";
 
@@ -470,7 +471,11 @@ public final class HtmlDocumentBuilder {
         }
     }
 
-    /** Notes get the shaded Note style and a bold label. */
+    /**
+     * Notes get the shaded Note style and a bold label. Word and Google Docs join adjacent
+     * paragraphs with the same border and shading into one box, so a thin Note Gap paragraph
+     * goes between two notes in a row.
+     */
     static void styleNotes(Element content) {
         for (Element title : content.select(".note__title, .hazardstatement--title")) {
             if (title.selectFirst("strong, b") == null) {
@@ -479,6 +484,10 @@ public final class HtmlDocumentBuilder {
         }
         for (Element note : content.select("div.note")) {
             note.attr("data-custom-style", NOTE_STYLE);
+            Element next = note.nextElementSibling();
+            if (next != null && next.is("div.note")) {
+                note.after("<div data-custom-style=\"" + NOTE_GAP_STYLE + "\"><p>&nbsp;</p></div>");
+            }
         }
     }
 

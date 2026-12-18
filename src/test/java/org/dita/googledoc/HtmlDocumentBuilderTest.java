@@ -127,6 +127,24 @@ class HtmlDocumentBuilderTest {
     }
 
     @Test
+    void build_separatesAdjacentNotes(@TempDir Path dir) throws Exception {
+        Path a = page(dir, "a.html", """
+            <article id="a"><h1>A</h1>
+            <div class="note tip"><span class="note__title">Tip:</span> One.</div>
+            <div class="note warning"><span class="note__title">Warning:</span> Two.</div>
+            <p>Between.</p>
+            <div class="note"><span class="note__title">Note:</span> Three.</div>
+            </article>""");
+
+        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)));
+
+        var gaps = doc.select("div[data-custom-style=" + HtmlDocumentBuilder.NOTE_GAP_STYLE + "]");
+        assertEquals(1, gaps.size(), "only notes in a row get a gap");
+        assertTrue(gaps.first().previousElementSibling().hasClass("tip"));
+        assertTrue(gaps.first().nextElementSibling().hasClass("warning"));
+    }
+
+    @Test
     void build_rewritesLinksBetweenMergedPages(@TempDir Path dir) throws Exception {
         Path a = page(dir, "a.html", """
             <article id="topic-a"><h1>A</h1>
