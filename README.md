@@ -176,9 +176,18 @@ For SVG images, you also need `rsvg-convert` (the `librsvg2-bin` package on Debi
 For the commit in the banner and the source links, you need `git`.
 Without them, the build still works: SVG images become placeholders, and the banner says there's no Git repository.
 
+Install the plugin from a [release](https://github.com/aireilly/redhat.dita.googledoc/releases), for example:
+
+    dita install https://github.com/aireilly/redhat.dita.googledoc/releases/download/0.0.1/redhat.dita.googledoc-0.0.1.zip
+
+Then run the build:
+
+    dita --input=guide.ditamap --format=googledoc
+
+To install from source instead, bundle the plugin yourself:
+
     ./gradlew bundlePlugin
     dita install build/distributions/redhat.dita.googledoc-1.0.0.zip
-    dita --input=guide.ditamap --format=googledoc
 
 Authentication tries these in order: the `GOOGLE_OAUTH_ACCESS_TOKEN` variable, your `gcloud` session, Application Default Credentials, and finally an interactive `gcloud auth login`.
 For CI, pass a service account with `--googledoc.auth.type=service --googledoc.credentials=<path>`.
