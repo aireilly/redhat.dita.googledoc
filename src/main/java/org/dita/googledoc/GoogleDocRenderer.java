@@ -132,7 +132,7 @@ public class GoogleDocRenderer {
             : List.of();
         HtmlDocumentBuilder.Settings settings = new HtmlDocumentBuilder.Settings(
             options.imageMaxWidth(), new SvgRasterizer(options.rsvg()),
-            options.sourceLinks() ? source : null, banner);
+            options.sourceLinks() ? source : null, banner, Instant.now());
 
         String html = HtmlDocumentBuilder.build(title, parts, settings);
         Path merged = tempDir.resolve("googledoc.html");
@@ -143,8 +143,11 @@ public class GoogleDocRenderer {
         HttpRequestInitializer credential = GoogleAuthProvider.getCredential(
             options.credentials(), options.authType(), options.tokenDir());
         GoogleDocApiClient apiClient = new GoogleDocApiClient(credential);
+        String resolveNote = "Replaced by a newer build"
+            + (source != null && source.hasGit() ? " from commit " + source.shortCommit() : "")
+            + ".";
         String docId = apiClient.importDocx(options.docId(), title, options.folderId(),
-            Files.readAllBytes(docx));
+            Files.readAllBytes(docx), resolveNote);
 
         String docUrl = "https://docs.google.com/document/d/" + docId + "/edit";
         System.out.println("Google Doc URL: " + docUrl);

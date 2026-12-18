@@ -2,6 +2,7 @@ package org.dita.googledoc;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,6 +11,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -286,6 +288,135 @@ class HtmlDocumentBuilderTest {
         assertEquals("https://github.com/o/r/commit/0123456", div.selectFirst("a").attr("href"));
         assertEquals("DITAVAL: none", div.child(1).text());
         assertEquals("Commit:", div.selectFirst("strong").text().strip());
+    }
+
+    private static final Instant BUILT = Instant.parse("2026-12-18T14:00:00Z");
+
+    private static Document buildComments(Path dir, String body) throws Exception {
+        Path a = page(dir, "a.html", "<article id=\"a\"><h1>Topic</h1><div class=\"body\">"
+            + body + "</div></article>");
+        return build(List.of(new HtmlDocumentBuilder.Page(a, 0)),
+            new HtmlDocumentBuilder.Settings(468, null, null, List.of(), BUILT));
+    }
+
+    private static String draft(String attrs, String text) {
+        return "<span class=\"googledoc-draft-comment\" " + attrs + ">" + text + "</span>";
+    }
+
+    /** The element holding comment {@code id}'s start marker, and the one holding its end. */
+    private static Element[] range(Document doc, String id) {
+        return new Element[] {
+            doc.selectFirst("span.comment-start[id=" + id + "]").parent(),
+            doc.selectFirst("span.comment-end[id=" + id + "]").parent()};
+    }
+
+    @Test
+    void draftComments_insideAParagraphMarkThatParagraph(@TempDir Path dir) throws Exception {
+        Document doc = buildComments(dir, "<p>Run the installer "
+            + draft("data-author=\"jdoe\" data-time=\"2026-12-01\"", "Is this right?")
+            + " to set up the cluster.</p>");
+
+        assertNull(doc.selectFirst("span.googledoc-draft-comment"));
+        var p = doc.selectFirst("p");
+        assertEquals("Run the installer to set up the cluster.",
+            p.ownText().replaceAll("\\s+", " ").strip(), "the sentence stays one paragraph");
+        var start = p.child(0);
+        assertEquals("comment-start", start.className(), "the start comes first");
+        assertEquals("1", start.id());
+        assertEquals("jdoe", start.attr("author"));
+        assertEquals("2026-12-01T00:00:00Z", start.attr("date"));
+        assertEquals("Is this right?", start.text());
+        var end = p.children().last();
+        assertEquals("comment-end", end.className(), "the end comes last");
+        assertEquals("1", end.id());
+    }
+
+    @Test
+    void draftComments_onTheirOwnMarkTheBlockBefore(@TempDir Path dir) throws Exception {
+        Document doc = buildComments(dir, "<p>Intro.</p><p>The operator manages the workload.</p>"
+            + draft("data-author=\"Ann Smith\" data-disposition=\"open\"",
+                "Rewrite   this.<br>Second paragraph.")
+            + "<p>After.</p>");
+
+        var range = range(doc, "1");
+        assertEquals("The operator manages the workload.", range[0].ownText().strip());
+        assertSame(range[0], range[1]);
+        var start = doc.selectFirst("span.comment-start");
+        assertEquals("Ann Smith", start.attr("author"));
+        assertEquals("2026-12-18T14:00:00Z", start.attr("date"), "no time: the build time");
+        assertEquals("Rewrite this. Second paragraph. Disposition: open", start.text());
+        assertNull(start.selectFirst("br"), "Google Docs drops line breaks in comments");
+    }
+
+    @Test
+    void draftComments_firstInTheBodyMarkTheBlockAfter(@TempDir Path dir) throws Exception {
+        Document doc = buildComments(dir, draft("", "Check this list.")
+            + "<ul><li>One</li><li>Two</li></ul>");
+
+        var range = range(doc, "1");
+        assertEquals("One", range[0].ownText());
+        assertEquals("Two", range[1].ownText(), "the whole list is marked");
+        assertEquals(HtmlDocumentBuilder.UNKNOWN_AUTHOR,
+            doc.selectFirst("span.comment-start").attr("author"));
+    }
+
+    @Test
+    void draftComments_withNoTextNearbyMarkTheHeading(@TempDir Path dir) throws Exception {
+        Document doc = buildComments(dir, "<pre>oc get pods</pre>" + draft("", "Explain the command."));
+
+        assertEquals("h1", range(doc, "1")[0].tagName());
+        assertEquals("oc get pods", doc.selectFirst("pre").text(), "code blocks stay untouched");
+    }
+
+    @Test
+    void draftComments_inAListItemMarkThatItem(@TempDir Path dir) throws Exception {
+        Document doc = buildComments(dir, "<ol><li>First</li><li>Second "
+            + draft("", "Typo?") + "</li></ol><p>" + draft("", "Alone.") + "</p><p>Last.</p>");
+
+        assertEquals("Second", range(doc, "1")[0].ownText().strip());
+        var list = range(doc, "2");
+        assertEquals("First", list[0].ownText().strip(),
+            "a comment alone in a paragraph marks the block before it, here the whole list");
+        assertEquals("Second", list[1].ownText().strip());
+        assertEquals(1, doc.select("p").size(), "the paragraph that held only the comment goes");
+    }
+
+    @Test
+    void draftComments_inATaskStepMarkTheStepText(@TempDir Path dir) throws Exception {
+        Document doc = buildComments(dir, "<ol class=\"steps\"><li class=\"step\">"
+            + "<span class=\"ph cmd\">Install the plugin." + draft("", "Mention --force.") + "</span>"
+            + "<ol class=\"substeps\"><li>Go to the directory.</li></ol></li></ol>");
+
+        var range = range(doc, "1");
+        assertEquals("span", range[0].tagName());
+        assertTrue(range[0].hasClass("cmd"), "the step text, not its substeps");
+        assertSame(range[0], range[1]);
+    }
+
+    @Test
+    void draftComments_getUniqueIdsAcrossPages(@TempDir Path dir) throws Exception {
+        Path a = page(dir, "a.html", "<article id=\"a\"><h1>A</h1><p>x "
+            + draft("", "one") + "</p></article>");
+        Path b = page(dir, "b.html", "<article id=\"b\"><h1>B</h1><p>y "
+            + draft("", "two") + draft("", "three") + "</p></article>");
+
+        Document doc = build(List.of(
+            new HtmlDocumentBuilder.Page(a, 0), new HtmlDocumentBuilder.Page(b, 0)));
+
+        assertEquals(List.of("1", "2", "3"), doc.select("span.comment-start").eachAttr("id"));
+        assertEquals(3, doc.select("span.comment-end").size());
+    }
+
+    @Test
+    void commentDate_readsCommonTimeFormats() {
+        assertEquals("2026-12-01T00:00:00Z", HtmlDocumentBuilder.commentDate("2026-12-01", BUILT));
+        assertEquals("2026-12-01T10:30:00Z",
+            HtmlDocumentBuilder.commentDate("2026-12-01T10:30:00", BUILT));
+        assertEquals("2026-12-01T09:30:00Z",
+            HtmlDocumentBuilder.commentDate("2026-12-01T10:30:00+01:00", BUILT));
+        assertEquals("2026-12-18T14:00:00Z", HtmlDocumentBuilder.commentDate("last Tuesday", BUILT));
+        assertEquals("2026-12-18T14:00:00Z", HtmlDocumentBuilder.commentDate("", BUILT));
+        assertEquals("2026-12-18T14:00:00Z", HtmlDocumentBuilder.commentDate(null, BUILT));
     }
 
     @Test

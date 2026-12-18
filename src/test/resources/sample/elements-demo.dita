@@ -58,6 +58,8 @@
     <section>
       <title>Highlighted Code</title>
       <p>A code block with a language gets token colors:</p>
+      <draft-comment author="Jane Doe" time="2026-12-01">Use a real image name here.
+        <p>Also check the indentation.</p></draft-comment>
       <codeblock outputclass="language-yaml">apiVersion: v1
 kind: Pod
 metadata:

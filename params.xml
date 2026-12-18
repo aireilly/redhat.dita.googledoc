@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Passes the googledoc settings to the HTML5 stylesheets. -->
+<params xmlns:if="ant:if">
+  <param name="googledoc.draft.style" expression="${googledoc.draft.style}" if:set="googledoc.draft.style"/>
+</params>

@@ -23,4 +23,13 @@ class GoogleDocApiClientTest {
         assertFalse(GoogleDocApiClient.isRetryable(400, null));
         assertFalse(GoogleDocApiClient.isRetryable(401, null));
     }
+
+    @Test
+    void isImported_matchesOnlyDocxImportAnchors() {
+        assertTrue(GoogleDocApiClient.isImported("kix.cmt0"));
+        assertTrue(GoogleDocApiClient.isImported("kix.cmt42"));
+        assertFalse(GoogleDocApiClient.isImported("kix.a8f3k2m1x9"), "a comment added in Google Docs");
+        assertFalse(GoogleDocApiClient.isImported("kix.cmt"));
+        assertFalse(GoogleDocApiClient.isImported(null));
+    }
 }

@@ -90,6 +90,26 @@ class DocxConverterTest {
         assertFalse(readEntry(plain, "word/document.xml").contains("Tok\""));
     }
 
+    @Test
+    void convert_writesWordComments(@TempDir Path dir) throws Exception {
+        Assumptions.assumeTrue(pandocInstalled(), "pandoc is not installed");
+        Path html = Files.writeString(dir.resolve("in.html"), """
+            <html><body><p><span class="comment-start" id="1" author="jdoe"
+            date="2026-12-01T00:00:00Z">Is this right?</span>Run it.<span class="comment-end"
+            id="1"></span></p></body></html>""");
+        Path docx = dir.resolve("out.docx");
+
+        DocxConverter.convert("pandoc", html, docx);
+
+        String comments = readEntry(docx, "word/comments.xml");
+        assertTrue(comments.contains("w:author=\"jdoe\""), comments);
+        assertTrue(comments.contains("w:date=\"2026-12-01T00:00:00Z\""));
+        assertTrue(comments.contains("Is this right?"));
+        String document = readEntry(docx, "word/document.xml");
+        assertTrue(document.contains("commentRangeStart w:id=\"1\""));
+        assertTrue(document.contains("commentRangeEnd w:id=\"1\""));
+    }
+
     private static Path copyReference() throws IOException {
         Path tmp = Files.createTempFile("reference", ".docx");
         try (var in = DocxConverter.class.getResourceAsStream(DocxConverter.REFERENCE_DOCX)) {

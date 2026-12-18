@@ -5,6 +5,8 @@
 
   <feature extension="dita.conductor.lib.import" file="lib/redhat.dita.googledoc-1.0.0.jar"/>
   <feature extension="ant.import" file="build.xml"/>
+  <feature extension="dita.xsl.html5" file="xsl/googledoc-html5.xsl"/>
+  <feature extension="dita.conductor.html5.param" file="params.xml"/>
 
   <transtype name="googledoc" desc="Google Docs output">
     <param name="googledoc.credentials"
@@ -32,6 +34,12 @@
     <param name="googledoc.pandoc"
            type="string"
            desc="pandoc executable that converts the merged HTML to .docx (default: pandoc)"/>
+    <param name="googledoc.draft.style"
+           type="enum"
+           desc="How draft comments render: as Google Docs comments, or as inline highlighted blocks">
+      <val default="true">comments</val>
+      <val>inline</val>
+    </param>
     <param name="googledoc.highlight.style"
            type="string"
            desc="pandoc highlighting style for code blocks with a language, or none (default: pygments)"/>

@@ -8,6 +8,7 @@
     <property name="googledoc.folder.id" value=""/>
     <property name="googledoc.image.max.width" value="468"/>
     <property name="googledoc.pandoc" value="pandoc"/>
+    <property name="googledoc.draft.style" value="comments"/>
     <property name="googledoc.highlight.style" value="pygments"/>
     <property name="googledoc.rsvg" value="rsvg-convert"/>
     <property name="googledoc.banner" value="yes"/>

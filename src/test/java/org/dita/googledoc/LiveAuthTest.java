@@ -24,7 +24,7 @@ class LiveAuthTest {
         HttpRequestInitializer credential = GoogleAuthProvider.getCredential(null, "auto", null);
         GoogleDocApiClient client = new GoogleDocApiClient(credential);
         String docId = client.importDocx(null, "DITA Plugin Live Test (delete me)", null,
-            Files.readAllBytes(docx));
+            Files.readAllBytes(docx), "Replaced by a newer build.");
         assertNotNull(docId);
         assertFalse(docId.isEmpty());
         System.out.println("LIVE TEST: https://docs.google.com/document/d/" + docId + "/edit");

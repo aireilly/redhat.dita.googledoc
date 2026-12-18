@@ -43,6 +43,8 @@ tasks.register('bundlePlugin', Zip) {
     from('.') {
         include 'plugin.xml'
         include 'build.xml'
+        include 'params.xml'
+        include 'xsl/**'
     }
     from(layout.buildDirectory.dir('libs')) {
         into 'lib'

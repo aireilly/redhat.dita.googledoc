@@ -69,8 +69,23 @@ Run `gcloud auth login --enable-gdrive-access` once to fix it.
 
 ## Draft comments
 
-Each `<draft-comment>` renders where it sits as a yellow, italic block that starts with **Draft comment:** and the author.
-`<required-cleanup>` content gets the same highlight.
+Each `<draft-comment>` becomes a real Google Docs comment in the margin, attached to the text it's about:
+
+- **Inside a paragraph or a task step**: the comment marks that paragraph or step text.
+- **On its own between blocks**: the comment marks the block before it, for example the whole list above it. If it comes first, it marks the block after it. With no text nearby, it marks the topic heading.
+
+The comment shows the DITA `author` as its author, or **Draft comment** if there's none.
+Its date comes from the `time` attribute, for example `2026-12-01` or `2026-12-01T09:30:00Z`, or the build time if `time` is missing or isn't a date.
+A `disposition` goes at the end of the comment text, for example `Disposition: open`.
+Comment text is plain text, because Google Docs drops formatting and line breaks in imported comments.
+
+*Re-rendering into the same doc* with `googledoc.doc.id` brings in the draft comments again.
+Google Docs doesn't let anyone delete imported comments, not even the doc's owner, so the plugin resolves the previous build's comments with a reply such as "Replaced by a newer build from commit e99dfd3."
+They stay in the doc's resolved comments.
+Comments that reviewers add in Google Docs are never touched.
+
+To get the old inline yellow blocks instead of comments, add `--googledoc.draft.style=inline`.
+`<required-cleanup>` content always renders inline as a yellow, italic block, because it's content and not a remark.
 
 The container shows draft content by default.
 To hide it, add `--args.draft=no`, for example:
@@ -137,6 +152,7 @@ A `width` on the `<image>` element wins over the SVG's own size.
 | `googledoc.folder.id` |  | Drive folder for new docs. |
 | `googledoc.image.max.width` | `468` | Max image width in points. Wider images are scaled down. `468` is the full width of a page. |
 | `googledoc.pandoc` | `pandoc` | The pandoc executable. The container includes pandoc 3.8. |
+| `googledoc.draft.style` | `comments` | `comments` turns draft comments into Google Docs comments. `inline` shows them as yellow blocks in the text. |
 | `googledoc.highlight.style` | `pygments` | pandoc color scheme for code blocks with a language, or `none`. |
 | `googledoc.rsvg` | `rsvg-convert` | The `rsvg-convert` executable that turns SVG images into PNGs. The container includes it. |
 | `googledoc.banner` | `yes` | Add the build banner at the top of the doc. |
@@ -194,6 +210,7 @@ SVG images are embedded as PNGs.
 - Source and commit links point at the commit you built from. Until you push it, they return a 404.
 - Links to topics inside the map jump to that topic in the doc. Links to files outside the map become plain text.
 - Updating an existing doc with `googledoc.doc.id` replaces its whole content, so reviewers' comments on the old text lose their anchors.
+- Imported draft comments are posted under the DITA author's name, not a Google account, so their authors don't get notifications and can't edit them.
 
 ## Development
 

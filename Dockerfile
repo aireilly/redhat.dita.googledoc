@@ -15,7 +15,8 @@ WORKDIR /src
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
 RUN ./gradlew --no-daemon --quiet dependencies > /dev/null
-COPY plugin.xml build.xml ./
+COPY plugin.xml build.xml params.xml ./
+COPY xsl xsl
 COPY src src
 RUN ./gradlew --no-daemon --quiet bundlePlugin
 

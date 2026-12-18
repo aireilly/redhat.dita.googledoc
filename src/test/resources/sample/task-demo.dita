@@ -27,7 +27,7 @@
         </choices>
       </step>
       <step>
-        <cmd>Install the plugin into your DITA-OT instance.</cmd>
+        <cmd>Install the plugin into your DITA-OT instance.<draft-comment author="asmith" time="2026-12-02T09:30:00Z" disposition="accepted">Mention <codeph>dita install --force</codeph> for upgrades.</draft-comment></cmd>
         <substeps>
           <substep>
             <cmd>Navigate to the DITA-OT installation directory.</cmd>
