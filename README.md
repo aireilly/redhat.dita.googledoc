@@ -78,8 +78,6 @@ Each `<draft-comment>` becomes a real Google Docs comment in the margin, attache
 
 The comment shows the DITA `author` as its author, or **Draft comment** if there's none.
 Its date comes from the `time` attribute, for example `2026-12-01` or `2026-12-01T09:30:00Z`, or the build time if `time` is missing or isn't a date.
-A `disposition` goes at the end of the comment text, for example `Disposition: open`.
-Comment text is plain text, because Google Docs drops formatting and line breaks in imported comments.
 
 *Re-rendering into the same doc* with `googledoc.doc.id` brings in the draft comments again.
 Google Docs doesn't let anyone delete imported comments, not even the doc's owner, so the plugin resolves the previous build's comments with a reply such as "Replaced by a newer build from commit e99dfd3."
