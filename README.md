@@ -1,5 +1,7 @@
 # redhat.dita.googledoc
 
+[![Docker Repository on Quay](https://quay.io/repository/rhn_support_aireilly/redhat.dita.googledoc/status "Docker Repository on Quay")](https://quay.io/repository/rhn_support_aireilly/redhat.dita.googledoc)
+
 A DITA Open Toolkit plugin that renders a DITA map or topic as a Google Doc.
 
 It runs the standard DITA-OT HTML5 build, merges the pages into one document in map order, converts that to `.docx` with [pandoc](https://pandoc.org), and lets Google Drive import the `.docx` as a Google Doc.
