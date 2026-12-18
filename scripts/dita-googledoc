@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# dita-googledoc: render a DITA map or topic as a Google Doc.
+#
+# Usage: dita-googledoc <map-or-topic> [dita options]
+#
+# Run it from the directory that holds your DITA content. Every file the map
+# references must sit at or below that directory, because only it is mounted.
+#
+# Examples:
+#   dita-googledoc guide.ditamap
+#   dita-googledoc guide.ditamap --googledoc.doc.id=<doc_id>
+#   dita-googledoc guide.ditamap --filter=prod.ditaval --args.draft=no
+
+set -euo pipefail
+
+image=quay.io/rhn_support_aireilly/redhat.dita.googledoc
+
+usage() {
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+if [ $# -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+  usage
+  exit 2
+fi
+
+for cmd in podman gcloud; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "Hmm...I can't find '$cmd'. Install it and try again." >&2
+    exit 1
+  fi
+done
+
+input=$1
+shift
+
+if [ ! -f "$input" ]; then
+  echo "Hmm...I can't find '$input'." >&2
+  exit 1
+fi
+
+case "$input" in
+  /*|../*|*/../*)
+    echo "'$input' must be a relative path inside $PWD, because the container only sees this directory." >&2
+    exit 1
+    ;;
+esac
+
+# Reuse the current gcloud session. Log in only when there's no usable token.
+if ! token=$(gcloud auth print-access-token 2>/dev/null) || [ -z "$token" ]; then
+  echo "No gcloud session. Logging in with Google Drive access..."
+  gcloud auth login --enable-gdrive-access
+  token=$(gcloud auth print-access-token)
+fi
+
+# --pull=newer fetches the image the first time and whenever quay.io has a newer one.
+podman run --rm --pull=newer \
+  -v "$PWD:/work:z" \
+  -e GOOGLE_OAUTH_ACCESS_TOKEN="$token" \
+  "$image" "$input" "$@"

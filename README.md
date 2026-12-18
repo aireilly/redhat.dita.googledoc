@@ -38,6 +38,34 @@ Extra arguments pass straight through to `dita`, for example:
       quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap \
       --googledoc.doc.id=<doc_id> --filter=prod.ditaval
 
+## Wrapper script
+
+`scripts/dita-googledoc` does all three steps for you, so you don't have to remember the `podman run` line.
+
+1. Install it somewhere on your `PATH`, for example:
+
+       curl -fsSL -o ~/bin/dita-googledoc https://raw.githubusercontent.com/aireilly/redhat.dita.googledoc/main/scripts/dita-googledoc
+       chmod +x ~/bin/dita-googledoc
+
+2. From the directory that holds your DITA content, render a map or topic:
+
+       dita-googledoc guide.ditamap
+
+Extra arguments pass straight through to `dita`, the same as with `podman run`, for example:
+
+    dita-googledoc guide.ditamap --googledoc.doc.id=<doc_id> --args.draft=no
+
+The script:
+
+- Reuses your `gcloud` session, and runs `gcloud auth login --enable-gdrive-access` only when it can't get an access token.
+- Pulls the image on the first run, and again whenever quay.io has a newer one (`--pull=newer`).
+- Stops early if `podman` or `gcloud` is missing, the input file doesn't exist, or the path is absolute or contains `..`.
+
+Run `dita-googledoc --help` for usage.
+
+*Heads-up:* if your `gcloud` session was created without Drive access, the script still uses it, and the upload fails inside the container.
+Run `gcloud auth login --enable-gdrive-access` once to fix it.
+
 ## Draft comments
 
 Each `<draft-comment>` renders where it sits as a yellow, italic block that starts with **Draft comment:** and the author.
@@ -96,7 +124,7 @@ Topic heads with a navigation title become headings.
 The look comes from the Word styles in `src/main/resources/org/dita/googledoc/reference.docx`:
 
 - Body text is Arial 11 pt.
-- Code blocks are grey boxes in Roboto Mono, including inside numbered steps. Inline code is Roboto Mono too.
+- Code blocks are gray boxes in Roboto Mono, including inside numbered steps. Inline code is Roboto Mono too.
 - Notes are pale blue blocks with a bold label.
 - Definition list terms are bold, with the description indented below.
 - Tables have grid lines.
