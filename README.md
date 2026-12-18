@@ -10,7 +10,7 @@ Code blocks get syntax colors, SVG images become PNGs, and a build banner plus a
 
 Bug reports and contributions are welcome.
 
-## Prerequisites
+## Prerequisites for running the container build
 
 - `podman`
 - The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud`)
