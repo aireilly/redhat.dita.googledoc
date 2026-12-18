@@ -41,6 +41,16 @@ Extra arguments pass straight through to `dita`, for example:
       quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap \
       --googledoc.doc.id=<doc_id> --filter=prod.ditaval
 
+## Installing locally
+
+Already have DITA-OT and pandoc?
+Install the latest release straight into your toolkit and skip the container:
+
+    dita install "$(curl -fsSL https://api.github.com/repos/aireilly/redhat.dita.googledoc/releases/latest | grep -o 'https://[^"]*\.zip')"
+    dita --input=guide.ditamap --format=googledoc
+
+See "Running without the container" for the full list of requirements.
+
 ## Wrapper script
 
 `scripts/dita-googledoc` does all three steps for you, so you don't have to remember the `podman run` line.
@@ -187,7 +197,7 @@ Then run the build:
 To install from source instead, bundle the plugin yourself:
 
     ./gradlew bundlePlugin
-    dita install build/distributions/redhat.dita.googledoc-1.0.0.zip
+    dita install build/distributions/redhat.dita.googledoc-*.zip
 
 Authentication tries these in order: the `GOOGLE_OAUTH_ACCESS_TOKEN` variable, your `gcloud` session, Application Default Credentials, and finally an interactive `gcloud auth login`.
 For CI, pass a service account with `--googledoc.auth.type=service --googledoc.credentials=<path>`.

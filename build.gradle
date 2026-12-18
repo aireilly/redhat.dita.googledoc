@@ -3,7 +3,22 @@ plugins {
 }
 
 group = 'com.redhat.dita'
-version = '1.0.0'
+// The version comes from the nearest Git tag, without a leading "v".
+// A commit after the tag gets a suffix, for example 0.0.1-3-gabc1234.
+// Override it with -PpluginVersion=<version>. Without Git, as in the container build, it is 0.0.0-SNAPSHOT.
+version = findProperty('pluginVersion') ?: gitVersion()
+
+def gitVersion() {
+    try {
+        def proc = ['git', 'describe', '--tags', '--dirty'].execute(null, projectDir)
+        def out = proc.text.trim()
+        if (proc.waitFor() == 0 && out) {
+            return out.replaceFirst(/^v/, '')
+        }
+    } catch (IOException ignored) {
+    }
+    return '0.0.0-SNAPSHOT'
+}
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -38,10 +53,14 @@ tasks.register('copyDeps', Copy) {
 }
 
 tasks.register('bundlePlugin', Zip) {
+    inputs.property('version', project.version.toString())
     dependsOn 'jar', 'copyDeps'
     archiveBaseName = 'redhat.dita.googledoc'
     from('.') {
         include 'plugin.xml'
+        filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [version: project.version.toString()])
+    }
+    from('.') {
         include 'build.xml'
         include 'params.xml'
         include 'xsl/**'

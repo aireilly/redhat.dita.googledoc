@@ -33,7 +33,7 @@
             <cmd>Navigate to the DITA-OT installation directory.</cmd>
           </substep>
           <substep>
-            <cmd>Run <codeph>dita install path/to/redhat.dita.googledoc-1.0.0.zip</codeph>.</cmd>
+            <cmd>Run <codeph>dita install path/to/redhat.dita.googledoc-<version>.zip</codeph>.</cmd>
           </substep>
         </substeps>
       </step>
