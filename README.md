@@ -84,7 +84,7 @@ To hide it, add `--args.draft=no`, for example:
 The doc opens with a small gray banner that says what was built:
 
 - **Input**: the map or topic, relative to the Git repository root.
-- **Commit**: the short commit SHA and branch, linked to the commit on GitHub or GitLab. If the working tree has uncommitted changes, the banner says so.
+- **Commit**: the short commit SHA and branch, linked to the commit on GitHub or GitLab. If tracked files have uncommitted changes, the banner says so. Untracked files don't count.
 - **DITAVAL**: the files you passed with `--filter`, or `none`.
 - **Built**: the build time in UTC, for example `2026-12-18 14:31 UTC`.
 

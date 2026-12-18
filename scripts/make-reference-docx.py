@@ -34,7 +34,7 @@ NEW_STYLES = f"""
     </w:pPr>
     <w:rPr>
       <w:rFonts w:ascii="{CODE_FONT}" w:hAnsi="{CODE_FONT}" w:cs="{CODE_FONT}"/>
-      <w:sz w:val="18"/>
+      <w:sz w:val="20"/>
     </w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:customStyle="1" w:styleId="DraftComment">

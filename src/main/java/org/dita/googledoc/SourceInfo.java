@@ -21,7 +21,13 @@ import java.util.regex.Pattern;
 public final class SourceInfo {
 
     /** What {@code git} reports for the repository that holds the input. */
-    record Git(Path root, String commit, String branch, String webUrl, Set<String> dirty) {}
+    record Git(Path root, String commit, String branch, String webUrl, Set<String> dirty,
+               boolean trackedChanges) {
+
+        Git(Path root, String commit, String branch, String webUrl, Set<String> dirty) {
+            this(root, commit, branch, webUrl, dirty, !dirty.isEmpty());
+        }
+    }
 
     private static final Pattern SCP_REMOTE =
         Pattern.compile("^(?:[^@/]+@)?([^:/]+):(?!//)(.+)$");
@@ -62,18 +68,21 @@ public final class SourceInfo {
         }
 
         Set<String> dirty = new HashSet<>();
+        boolean trackedChanges = false;
         String status = git(gitExe, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all");
         if (status != null) {
             String[] entries = status.split("\0");
             for (int i = 0; i < entries.length; i++) {
                 if (entries[i].length() < 4) continue;
                 dirty.add(entries[i].substring(3));
+                if (!entries[i].startsWith("??")) trackedChanges = true;
                 // A rename or copy is followed by its original path.
                 char x = entries[i].charAt(0);
                 if (x == 'R' || x == 'C') i++;
             }
         }
-        return new Git(realPath(Path.of(root)), commit, branch, webUrl(remote), dirty);
+        return new Git(realPath(Path.of(root)), commit, branch, webUrl(remote), dirty,
+            trackedChanges);
     }
 
     /** Runs git in {@code dir} and returns its trimmed output, or null if it fails. */
@@ -137,9 +146,13 @@ public final class SourceInfo {
         return git == null ? null : git.branch();
     }
 
-    /** True if any file in the repository has uncommitted changes. */
+    /**
+     * True if any tracked file in the repository has uncommitted changes. Untracked files
+     * don't count: they include files that a global gitignore hides on the host but not in
+     * the container. An untracked source file still shows in {@link #isDirty(Path)}.
+     */
     public boolean isDirty() {
-        return git != null && !git.dirty().isEmpty();
+        return git != null && git.trackedChanges();
     }
 
     /** True if this source file has uncommitted changes or is not committed at all. */

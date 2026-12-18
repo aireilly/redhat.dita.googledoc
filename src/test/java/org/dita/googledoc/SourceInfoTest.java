@@ -77,9 +77,13 @@ class SourceInfoTest {
         assertTrue(run(repo, "git", "add", "."));
         assertTrue(run(repo, "git", "-c", "user.name=t", "-c", "user.email=t@example.com",
             "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"));
-        Files.writeString(changed, "<topic>changed</topic>");
         Path untracked = Files.writeString(docs.resolve("new.dita"), "<topic/>");
 
+        SourceInfo untrackedOnly = SourceInfo.detect("git", docs, null);
+        assertTrue(untrackedOnly.isDirty(untracked), "an uncommitted topic is flagged");
+        assertFalse(untrackedOnly.isDirty(), "untracked files don't make the build dirty");
+
+        Files.writeString(changed, "<topic>changed</topic>");
         SourceInfo info = SourceInfo.detect("git", docs, null);
 
         assertTrue(info.hasGit());
