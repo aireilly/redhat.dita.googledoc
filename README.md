@@ -4,6 +4,7 @@ A DITA Open Toolkit plugin that renders a DITA map or topic as a Google Doc.
 
 It runs the standard DITA-OT HTML5 build, merges the pages into one document in map order, converts that to `.docx` with [pandoc](https://pandoc.org), and lets Google Drive import the `.docx` as a Google Doc.
 Lists, nesting, tables, code blocks, and inline formatting all come through, even for maps with hundreds of pages.
+Code blocks get syntax colors, SVG images become PNGs, and a build banner plus a source link under every topic tell reviewers exactly what they're reading and where to fix it.
 
 Bug reports and contributions are welcome.
 
@@ -78,6 +79,49 @@ To hide it, add `--args.draft=no`, for example:
       -e GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
       quay.io/rhn_support_aireilly/redhat.dita.googledoc guide.ditamap --args.draft=no
 
+## Build banner and source links
+
+The doc opens with a small gray banner that says what was built:
+
+- **Input**: the map or topic, relative to the Git repository root.
+- **Commit**: the short commit SHA and branch, linked to the commit on GitHub or GitLab. If the working tree has uncommitted changes, the banner says so.
+- **DITAVAL**: the files you passed with `--filter`, or `none`.
+- **Built**: the build time in UTC, for example `2026-12-18 14:31 UTC`.
+
+Under every topic heading, a line such as **Source: docs/topics/install.dita @ e99dfd3** links to that file at that commit.
+Reviewers can click straight through to the file they're commenting on.
+A topic whose file has uncommitted changes, or isn't committed yet, gets `(uncommitted changes)` after the SHA.
+
+The links come from the `origin` remote (or the first remote if there's no `origin`).
+SSH and HTTPS remotes both work, and any user name or token in an HTTPS remote is dropped.
+GitHub gets `/blob/` links, and every other host gets GitLab-style `/-/blob/` links.
+For a different host, set a URL template with `{commit}` and `{path}` placeholders, for example:
+
+    --googledoc.source.url='https://git.example.com/docs/src/{commit}/{path}'
+
+*Run from your repository root* to get the commit and links, for example:
+
+    cd ~/src/my-docs-repo
+    dita-googledoc docs/guide.ditamap
+
+The container only sees the directory you run it from.
+If that's a subdirectory, the container can't see `.git`, so the banner shows `none (not in a Git repository)` and source paths have no links.
+
+To leave either one out, add `--googledoc.banner=no` or `--googledoc.source.links=no`.
+
+## Code and images
+
+A `<codeblock>` with a language in its `outputclass`, for example `outputclass="language-yaml"`, gets syntax colors in its gray box.
+Content converted from AsciiDoc often uses `language-terminal`, which gets `bash` colors, the same as `shell`, `sh`, and `console`.
+Code blocks without a language stay plain.
+Run `pandoc --list-highlight-languages` to see the languages that get colors.
+To pick another color scheme, set `--googledoc.highlight.style`, for example `tango` or `kate`.
+To turn colors off, set it to `none`.
+
+SVG images, both `<image href="diagram.svg">` and inline `<svg-container>` content, become PNGs through `rsvg-convert`.
+The PNG renders at twice the SVG's size, so it stays sharp, and shows at the SVG's own size, scaled down to `googledoc.image.max.width`.
+A `width` on the `<image>` element wins over the SVG's own size.
+
 ## Notes
 
 - The container only sees the current directory, so every file your map references must sit at or below it.
@@ -93,6 +137,11 @@ To hide it, add `--args.draft=no`, for example:
 | `googledoc.folder.id` |  | Drive folder for new docs. |
 | `googledoc.image.max.width` | `468` | Max image width in points. Wider images are scaled down. `468` is the full width of a page. |
 | `googledoc.pandoc` | `pandoc` | The pandoc executable. The container includes pandoc 3.8. |
+| `googledoc.highlight.style` | `pygments` | pandoc color scheme for code blocks with a language, or `none`. |
+| `googledoc.rsvg` | `rsvg-convert` | The `rsvg-convert` executable that turns SVG images into PNGs. The container includes it. |
+| `googledoc.banner` | `yes` | Add the build banner at the top of the doc. |
+| `googledoc.source.links` | `yes` | Add a source file line under each topic heading. |
+| `googledoc.source.url` |  | Source file URL template with `{commit}` and `{path}` placeholders. Overrides the GitHub or GitLab URL from the remote. |
 | `googledoc.credentials` |  | Service account or OAuth client JSON. Optional. |
 | `googledoc.auth.type` | `auto` | `auto`, `service`, or `oauth`. |
 | `googledoc.token.dir` | `~/.dita-googledoc/tokens` | OAuth refresh token storage. |
@@ -107,6 +156,9 @@ It defaults to `yes` in the container and `no` everywhere else, the same as the 
 ## Running without the container
 
 You need DITA-OT 4.2 or later, Java 17 or later, and pandoc 3 or later.
+For SVG images, you also need `rsvg-convert` (the `librsvg2-bin` package on Debian and Ubuntu, `librsvg2-tools` on Fedora).
+For the commit in the banner and the source links, you need `git`.
+Without them, the build still works: SVG images become placeholders, and the banner says there's no Git repository.
 
     ./gradlew bundlePlugin
     dita install build/distributions/redhat.dita.googledoc-1.0.0.zip
@@ -124,7 +176,7 @@ Topic heads with a navigation title become headings.
 The look comes from the Word styles in `src/main/resources/org/dita/googledoc/reference.docx`:
 
 - Body text is Arial 11 pt.
-- Code blocks are gray boxes in Roboto Mono, including inside numbered steps. Inline code is Roboto Mono too.
+- Code blocks are gray boxes in Roboto Mono, including inside numbered steps, with syntax colors when they have a language. Inline code is Roboto Mono too.
 - Notes are pale blue blocks with a bold label.
 - Definition list terms are bold, with the description indented below.
 - Tables have grid lines.
@@ -132,12 +184,14 @@ The look comes from the Word styles in `src/main/resources/org/dita/googledoc/re
 To change a style, edit `scripts/make-reference-docx.py`, run it, and commit the new `reference.docx`.
 
 Local images are embedded in the document, so nothing is uploaded or shared separately.
+SVG images are embedded as PNGs.
 
 ## Known limitations
 
 - DITA-OT's CSS doesn't travel with the HTML. Anything without a Word style in `reference.docx` gets pandoc's default look.
-- Code blocks lose syntax coloring and any bold or italic text inside them.
-- SVG and other images that Google Docs can't display become `[image: <path>]` or `[SVG image]` placeholders. Hazard statement icons are dropped.
+- Code blocks lose any bold or italic text inside them.
+- Images that Google Docs can't display and that aren't SVG, such as TIFF, become `[image: <path>]` placeholders. SVG becomes a placeholder too if `rsvg-convert` is missing or fails. Hazard statement icons are dropped.
+- Source and commit links point at the commit you built from. Until you push it, they return a 404.
 - Links to topics inside the map jump to that topic in the doc. Links to files outside the map become plain text.
 - Updating an existing doc with `googledoc.doc.id` replaces its whole content, so reviewers' comments on the old text lose their anchors.
 

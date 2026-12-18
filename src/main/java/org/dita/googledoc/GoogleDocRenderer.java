@@ -8,15 +8,24 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Publishes DITA-OT HTML5 output as a Google Doc. Runs after the html5 pipeline: it walks
@@ -25,29 +34,80 @@ import java.util.Set;
  */
 public class GoogleDocRenderer {
 
-    /** The input file (relative to the temp directory) and output directory from .job.xml. */
-    public record Job(String inputFile, Path outputDir) {}
+    /**
+     * The input file (relative to the temp directory) and output directory from .job.xml,
+     * and the source file of each temp file, keyed by its path relative to the temp directory.
+     */
+    public record Job(String inputFile, Path outputDir, Map<String, Path> sources) {
+        public Job(String inputFile, Path outputDir) {
+            this(inputFile, outputDir, Map.of());
+        }
+
+        /** The source file of {@code tempFile}, or null if .job.xml does not list it. */
+        Path sourceOf(Path tempDir, Path tempFile) {
+            String rel = tempDir.toAbsolutePath().normalize()
+                .relativize(tempFile.toAbsolutePath().normalize()).toString().replace('\\', '/');
+            return sources.get(rel);
+        }
+    }
+
+    /** The build parameters, passed from build.xml as {@code name=value} arguments. */
+    public record Options(String credentials, String authType, String docId, String folderId,
+                          String tokenDir, double imageMaxWidth, String pandoc,
+                          String highlightStyle, String rsvg, boolean banner,
+                          boolean sourceLinks, String sourceUrl, List<String> filters) {
+
+        static Options parse(Map<String, String> args) {
+            return new Options(
+                args.get("credentials"),
+                args.getOrDefault("authType", "auto"),
+                args.get("docId"),
+                args.get("folderId"),
+                args.get("tokenDir"),
+                Double.parseDouble(args.getOrDefault("imageMaxWidth", "468")),
+                args.getOrDefault("pandoc", "pandoc"),
+                args.getOrDefault("highlightStyle", DocxConverter.DEFAULT_HIGHLIGHT_STYLE),
+                args.getOrDefault("rsvg", "rsvg-convert"),
+                yes(args.getOrDefault("banner", "yes")),
+                yes(args.getOrDefault("sourceLinks", "yes")),
+                args.get("sourceUrl"),
+                splitFilters(args.get("filter")));
+        }
+
+        private static boolean yes(String value) {
+            return !List.of("no", "false", "0", "off").contains(value.trim().toLowerCase(Locale.ROOT));
+        }
+
+        /** DITA-OT joins several --filter files with the path separator. */
+        private static List<String> splitFilters(String filter) {
+            if (filter == null) return List.of();
+            List<String> files = new ArrayList<>();
+            for (String f : filter.split(Pattern.quote(File.pathSeparator))) {
+                if (!f.isBlank()) files.add(f.trim());
+            }
+            return files;
+        }
+    }
 
     public static void main(String[] args) {
         if (args.length < 1) {
-            System.err.println(
-                "Usage: GoogleDocRenderer <tempDir> [credentials] [authType] " +
-                "[docId] [folderId] [tokenDir] [imageMaxWidth] [pandoc]");
+            System.err.println("Usage: GoogleDocRenderer <tempDir> [name=value ...]");
             System.exit(1);
         }
 
-        Path tempDir = Path.of(args[0]);
-        String credentialsPath = arg(args, 1, null);
-        String authType = arg(args, 2, "auto");
-        String docId = arg(args, 3, null);
-        String folderId = arg(args, 4, null);
-        String tokenDir = arg(args, 5, null);
-        double imageMaxWidth = Double.parseDouble(arg(args, 6, "468"));
-        String pandoc = arg(args, 7, "pandoc");
+        Map<String, String> named = new HashMap<>();
+        for (int i = 1; i < args.length; i++) {
+            int eq = args[i].indexOf('=');
+            if (eq <= 0) continue;
+            String value = args[i].substring(eq + 1);
+            // Ant passes an unset property through as its literal ${name} reference.
+            if (!value.isBlank() && !value.startsWith("${")) {
+                named.put(args[i].substring(0, eq), value);
+            }
+        }
 
         try {
-            run(tempDir, credentialsPath, authType, docId, folderId, tokenDir, imageMaxWidth,
-                pandoc);
+            run(Path.of(args[0]), Options.parse(named));
         } catch (Exception e) {
             System.err.println("ERROR: " + e.getMessage());
             e.printStackTrace();
@@ -55,30 +115,36 @@ public class GoogleDocRenderer {
         }
     }
 
-    private static String arg(String[] args, int i, String fallback) {
-        return args.length > i && !args[i].isBlank() ? args[i] : fallback;
-    }
-
-    static void run(Path tempDir, String credentialsPath, String authType, String docId,
-                    String folderId, String tokenDir, double imageMaxWidth, String pandoc)
-            throws IOException, GeneralSecurityException {
-
+    static void run(Path tempDir, Options options) throws IOException, GeneralSecurityException {
         Job job = readJob(tempDir);
         Path input = tempDir.resolve(job.inputFile());
         String title = parseTitle(input);
         List<HtmlDocumentBuilder.Part> parts = collectParts(tempDir, job);
         System.out.println("Merging " + parts.size() + " part(s) for: " + title);
 
-        String html = HtmlDocumentBuilder.build(title, parts, imageMaxWidth);
+        Path inputSource = job.sourceOf(tempDir, input);
+        SourceInfo source = null;
+        if (inputSource != null && (options.sourceLinks() || options.banner())) {
+            source = SourceInfo.detect("git", inputSource.getParent(), options.sourceUrl());
+        }
+        List<HtmlDocumentBuilder.BannerLine> banner = options.banner()
+            ? banner(source, inputSource, options.filters(), Instant.now())
+            : List.of();
+        HtmlDocumentBuilder.Settings settings = new HtmlDocumentBuilder.Settings(
+            options.imageMaxWidth(), new SvgRasterizer(options.rsvg()),
+            options.sourceLinks() ? source : null, banner);
+
+        String html = HtmlDocumentBuilder.build(title, parts, settings);
         Path merged = tempDir.resolve("googledoc.html");
         Files.writeString(merged, html, StandardCharsets.UTF_8);
         Path docx = tempDir.resolve("googledoc.docx");
-        DocxConverter.convert(pandoc, merged, docx);
+        DocxConverter.convert(options.pandoc(), merged, docx, options.highlightStyle());
 
-        HttpRequestInitializer credential =
-            GoogleAuthProvider.getCredential(credentialsPath, authType, tokenDir);
+        HttpRequestInitializer credential = GoogleAuthProvider.getCredential(
+            options.credentials(), options.authType(), options.tokenDir());
         GoogleDocApiClient apiClient = new GoogleDocApiClient(credential);
-        docId = apiClient.importDocx(docId, title, folderId, Files.readAllBytes(docx));
+        String docId = apiClient.importDocx(options.docId(), title, options.folderId(),
+            Files.readAllBytes(docx));
 
         String docUrl = "https://docs.google.com/document/d/" + docId + "/edit";
         System.out.println("Google Doc URL: " + docUrl);
@@ -90,12 +156,59 @@ public class GoogleDocRenderer {
         Files.writeString(job.outputDir().resolve("googledoc-url.txt"), docUrl);
     }
 
+    private static final DateTimeFormatter BUILT_FORMAT =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
+
+    /** The build banner lines: input, commit, DITAVAL filter, and build time. */
+    static List<HtmlDocumentBuilder.BannerLine> banner(SourceInfo source, Path inputSource,
+                                                       List<String> filters, Instant built) {
+        List<HtmlDocumentBuilder.BannerLine> lines = new ArrayList<>();
+        if (inputSource != null) {
+            String input = source != null ? source.displayPath(inputSource)
+                : inputSource.getFileName().toString();
+            lines.add(new HtmlDocumentBuilder.BannerLine("Input", input));
+        }
+
+        if (source != null && source.hasGit()) {
+            String suffix = source.branch() != null ? " on " + source.branch() : "";
+            if (source.isDirty()) suffix += " (with uncommitted changes)";
+            lines.add(new HtmlDocumentBuilder.BannerLine("Commit", source.shortCommit(),
+                source.commitUrl(), suffix));
+        } else {
+            lines.add(new HtmlDocumentBuilder.BannerLine("Commit", "none (not in a Git repository)"));
+        }
+
+        List<String> names = new ArrayList<>();
+        for (String filter : filters) {
+            Path file = Path.of(filter);
+            names.add(source != null && file.isAbsolute() ? source.displayPath(file) : filter);
+        }
+        lines.add(new HtmlDocumentBuilder.BannerLine("DITAVAL",
+            names.isEmpty() ? "none" : String.join(", ", names)));
+        lines.add(new HtmlDocumentBuilder.BannerLine("Built", BUILT_FORMAT.format(built)));
+        return lines;
+    }
+
     /** Reads the input file and output directory that DITA-OT recorded in .job.xml. */
     static Job readJob(Path tempDir) throws IOException {
         try {
             Element root = parseXml(tempDir.resolve(".job.xml")).getDocumentElement();
             String inputFile = null;
             String outputDir = null;
+            Map<String, Path> sources = new HashMap<>();
+            NodeList files = root.getElementsByTagName("file");
+            for (int i = 0; i < files.getLength(); i++) {
+                Element file = (Element) files.item(i);
+                String src = file.getAttribute("src");
+                String uri = file.getAttribute("uri");
+                if (src.startsWith("file:") && !uri.isEmpty()) {
+                    try {
+                        sources.put(URI.create(uri).getPath(), Path.of(URI.create(src)));
+                    } catch (IllegalArgumentException e) {
+                        // Not a local file; it gets no source line.
+                    }
+                }
+            }
             NodeList props = root.getElementsByTagName("property");
             for (int i = 0; i < props.getLength(); i++) {
                 Element prop = (Element) props.item(i);
@@ -109,7 +222,7 @@ public class GoogleDocRenderer {
             if (inputFile == null || outputDir == null) {
                 throw new IOException(".job.xml has no user.input.file or outputdir");
             }
-            return new Job(inputFile, Path.of(outputDir));
+            return new Job(inputFile, Path.of(outputDir), sources);
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
@@ -126,13 +239,15 @@ public class GoogleDocRenderer {
         List<HtmlDocumentBuilder.Part> parts = new ArrayList<>();
         if (!isMap(input)) {
             Path page = htmlFor(tempDir, job.outputDir(), input);
-            if (Files.isRegularFile(page)) parts.add(new HtmlDocumentBuilder.Page(page, 0));
+            if (Files.isRegularFile(page)) {
+                parts.add(new HtmlDocumentBuilder.Page(page, 0, job.sourceOf(tempDir, input)));
+            }
             return parts;
         }
         try {
             Set<Path> seen = new LinkedHashSet<>();
             collect(parseXml(input).getDocumentElement(), input.getParent(), tempDir,
-                job.outputDir(), 0, seen, parts);
+                job, 0, seen, parts);
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
@@ -149,7 +264,7 @@ public class GoogleDocRenderer {
     private static final Set<String> SKIPPED_ELEMENTS = Set.of(
         "title", "booktitle", "bookmeta", "topicmeta", "reltable");
 
-    private static void collect(Element element, Path mapDir, Path tempDir, Path outputDir,
+    private static void collect(Element element, Path mapDir, Path tempDir, Job job,
                                 int depth, Set<Path> seen,
                                 List<HtmlDocumentBuilder.Part> parts) {
         NodeList children = element.getChildNodes();
@@ -158,7 +273,7 @@ public class GoogleDocRenderer {
             String tag = el.getTagName();
             if (SKIPPED_ELEMENTS.contains(tag)) continue;
             if (!TOPICREF_ELEMENTS.contains(tag) && !el.getAttribute("class").contains(" map/topicref ")) {
-                collect(el, mapDir, tempDir, outputDir, depth, seen, parts);
+                collect(el, mapDir, tempDir, job, depth, seen, parts);
                 continue;
             }
 
@@ -166,9 +281,11 @@ public class GoogleDocRenderer {
             String href = el.getAttribute("href");
             if (isRenderable(el, href)) {
                 String file = href.contains("#") ? href.substring(0, href.indexOf('#')) : href;
-                Path page = htmlFor(tempDir, outputDir, mapDir.resolve(file).normalize());
+                Path tempFile = mapDir.resolve(file).normalize();
+                Path page = htmlFor(tempDir, job.outputDir(), tempFile);
                 if (Files.isRegularFile(page) && seen.add(page)) {
-                    parts.add(new HtmlDocumentBuilder.Page(page, depth));
+                    parts.add(new HtmlDocumentBuilder.Page(page, depth,
+                        job.sourceOf(tempDir, tempFile)));
                 }
                 childDepth = depth + 1;
             } else if (href.isEmpty()) {
@@ -178,7 +295,7 @@ public class GoogleDocRenderer {
                     childDepth = depth + 1;
                 }
             }
-            collect(el, mapDir, tempDir, outputDir, childDepth, seen, parts);
+            collect(el, mapDir, tempDir, job, childDepth, seen, parts);
         }
     }
 

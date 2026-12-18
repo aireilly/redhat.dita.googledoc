@@ -8,6 +8,11 @@
     <property name="googledoc.folder.id" value=""/>
     <property name="googledoc.image.max.width" value="468"/>
     <property name="googledoc.pandoc" value="pandoc"/>
+    <property name="googledoc.highlight.style" value="pygments"/>
+    <property name="googledoc.rsvg" value="rsvg-convert"/>
+    <property name="googledoc.banner" value="yes"/>
+    <property name="googledoc.source.links" value="yes"/>
+    <property name="googledoc.source.url" value=""/>
     <property name="googledoc.token.dir" value="${user.home}/.dita-googledoc/tokens"/>
     <!-- One merged document: no per-page navigation or related-link lists. -->
     <property name="args.rellinks" value="none"/>
@@ -19,6 +24,9 @@
           depends="dita2googledoc.init, dita2html5, dita2googledoc.publish"/>
 
   <target name="dita2googledoc.publish">
+    <!-- The DITAVAL files from the filter option, for the build banner. -->
+    <property name="googledoc.filter" value="${args.filter}" if:set="args.filter"/>
+    <property name="googledoc.filter" value=""/>
     <path id="googledoc.class.path">
       <path refid="dost.class.path"/>
       <fileset dir="${dita.plugin.redhat.dita.googledoc.dir}/lib">
@@ -30,13 +38,19 @@
           failonerror="true"
           fork="true">
       <arg value="${dita.temp.dir}"/>
-      <arg value="${googledoc.credentials}"/>
-      <arg value="${googledoc.auth.type}"/>
-      <arg value="${googledoc.doc.id}"/>
-      <arg value="${googledoc.folder.id}"/>
-      <arg value="${googledoc.token.dir}"/>
-      <arg value="${googledoc.image.max.width}"/>
-      <arg value="${googledoc.pandoc}"/>
+      <arg value="credentials=${googledoc.credentials}"/>
+      <arg value="authType=${googledoc.auth.type}"/>
+      <arg value="docId=${googledoc.doc.id}"/>
+      <arg value="folderId=${googledoc.folder.id}"/>
+      <arg value="tokenDir=${googledoc.token.dir}"/>
+      <arg value="imageMaxWidth=${googledoc.image.max.width}"/>
+      <arg value="pandoc=${googledoc.pandoc}"/>
+      <arg value="highlightStyle=${googledoc.highlight.style}"/>
+      <arg value="rsvg=${googledoc.rsvg}"/>
+      <arg value="banner=${googledoc.banner}"/>
+      <arg value="sourceLinks=${googledoc.source.links}"/>
+      <arg value="sourceUrl=${googledoc.source.url}"/>
+      <arg value="filter=${googledoc.filter}"/>
     </java>
 
     <loadfile property="googledoc.result.url"

@@ -7,9 +7,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,7 +29,45 @@ class HtmlDocumentBuilderTest {
     }
 
     private static Document build(List<HtmlDocumentBuilder.Part> parts) throws Exception {
-        return Jsoup.parse(HtmlDocumentBuilder.build("My map", parts, 468));
+        return build(parts, HtmlDocumentBuilder.Settings.defaults());
+    }
+
+    private static Document build(List<HtmlDocumentBuilder.Part> parts,
+                                  HtmlDocumentBuilder.Settings settings) throws Exception {
+        return Jsoup.parse(HtmlDocumentBuilder.build("My map", parts, settings));
+    }
+
+    private static HtmlDocumentBuilder.Settings withSvg(SvgRasterizer svg) {
+        return new HtmlDocumentBuilder.Settings(468, svg, null, List.of());
+    }
+
+    private static byte[] png(int width, int height) throws Exception {
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
+    }
+
+    /** Stands in for rsvg-convert: returns a fixed PNG and records the SVG it was given. */
+    private static final class FakeRasterizer extends SvgRasterizer {
+        final byte[] png;
+        final List<String> inputs = new ArrayList<>();
+
+        FakeRasterizer(byte[] png) {
+            super("fake");
+            this.png = png;
+        }
+
+        @Override
+        public byte[] toPng(Path svg) {
+            inputs.add(svg.getFileName().toString());
+            return png;
+        }
+
+        @Override
+        public byte[] toPng(String svgMarkup) {
+            inputs.add(svgMarkup);
+            return png;
+        }
     }
 
     @Test
@@ -63,7 +104,7 @@ class HtmlDocumentBuilderTest {
             <article id="a"><h1 id="ariaid-title1">A</h1>
             <div class="draft-comment" style="background-color: #99FF99; border: 1pt black solid;">
               <strong>Draft comment: </strong>jdoe<br>Check this.</div>
-            <pre class="pre codeblock language-yaml"><code class="language-yaml">oc get pods</code></pre>
+            <pre class="pre codeblock"><code>oc get pods</code></pre>
             <p>Run <code class="ph codeph">oc</code> and press <kbd>Enter</kbd>.</p>
             <div class="note"><span class="note__title">Note:</span> Careful.</div>
             </article>""");
@@ -75,7 +116,7 @@ class HtmlDocumentBuilderTest {
         assertFalse(draft.hasAttr("style"));
         var pre = doc.selectFirst("pre");
         assertEquals("oc get pods", pre.text());
-        assertFalse(pre.hasAttr("class"), "no language class, so no token coloring");
+        assertFalse(pre.hasAttr("class"), "no language, so no token coloring");
         assertFalse(pre.selectFirst("code").hasAttr("class"));
         assertEquals("Enter", doc.select("p code").last().text(), "kbd becomes code");
         assertEquals(HtmlDocumentBuilder.NOTE_STYLE, doc.selectFirst("div.note").attr("data-custom-style"));
@@ -120,6 +161,131 @@ class HtmlDocumentBuilderTest {
         assertEquals("50", image.attr("height"));
         assertEquals(1, doc.select("img").size(), "a missing image becomes a text placeholder");
         assertTrue(doc.body().text().contains("[image: images/none.png]"));
+    }
+
+    @Test
+    void build_keepsOnlyTheCodeLanguageForHighlighting(@TempDir Path dir) throws Exception {
+        Path a = page(dir, "a.html", """
+            <article id="a"><h1>A</h1>
+            <pre class="pre codeblock language-yaml"><code><span class="ph token key">kind</span>: Pod</code></pre>
+            <pre class="pre codeblock language-terminal"><code>oc get pods</code></pre>
+            <pre class="pre codeblock"><code class="language-JSON">{}</code></pre>
+            </article>""");
+
+        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)));
+
+        var pres = doc.select("pre");
+        assertEquals("yaml", pres.get(0).className());
+        assertEquals("kind: Pod", pres.get(0).text(), "token spans keep their text");
+        assertEquals("bash", pres.get(1).className(), "terminal maps to a language pandoc knows");
+        assertEquals("json", pres.get(2).className(), "a language on the code element counts too");
+        assertTrue(doc.select("pre code[class]").isEmpty());
+    }
+
+    @Test
+    void build_convertsInlineSvgToPng(@TempDir Path dir) throws Exception {
+        Path a = page(dir, "a.html", """
+            <article id="a"><h1>A</h1>
+            <table class="hazardstatement"><tr><td><svg class="hazardsymbol"><path d="M0"/></svg>WARNING</td></tr></table>
+            <div class="svg-container"><svg width="100" height="50" viewBox="0 0 100 50"><rect width="100" height="50"/></svg></div>
+            </article>""");
+        FakeRasterizer svg = new FakeRasterizer(png(200, 100));
+
+        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)), withSvg(svg));
+
+        assertNull(doc.selectFirst("svg"));
+        assertEquals(1, svg.inputs.size(), "the hazard symbol is dropped, not converted");
+        String markup = svg.inputs.get(0);
+        assertTrue(markup.contains("viewBox=\"0 0 100 50\""), "SVG attribute case survives: " + markup);
+        assertTrue(markup.contains("xmlns=\"http://www.w3.org/2000/svg\""));
+        assertTrue(markup.contains("<rect width=\"100\" height=\"50\"></rect>")
+            || markup.contains("<rect width=\"100\" height=\"50\" />"), markup);
+        var img = doc.selectFirst("div.svg-container img");
+        assertTrue(img.attr("src").startsWith("data:image/png;base64,"));
+        assertEquals("100", img.attr("width"), "a 2x PNG shows at the SVG's own size");
+        assertEquals("50", img.attr("height"));
+    }
+
+    @Test
+    void build_convertsSvgImageFiles(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("big.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        Files.writeString(dir.resolve("sized.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        Path a = page(dir, "a.html", """
+            <article id="a"><h1>A</h1>
+            <img class="image" src="big.svg" alt="Big diagram">
+            <img class="image" src="sized.svg" width="120">
+            </article>""");
+        FakeRasterizer svg = new FakeRasterizer(png(1200, 600));
+
+        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)), withSvg(svg));
+
+        assertEquals(List.of("big.svg", "sized.svg"), svg.inputs);
+        var imgs = doc.select("img");
+        assertTrue(imgs.get(0).attr("src").startsWith("data:image/png;base64,"));
+        assertEquals("468", imgs.get(0).attr("width"), "scaled down to the page width");
+        assertEquals("234", imgs.get(0).attr("height"));
+        assertEquals("Big diagram", imgs.get(0).attr("alt"));
+        assertEquals("120", imgs.get(1).attr("width"), "the width from the DITA source wins");
+        assertEquals("60", imgs.get(1).attr("height"));
+    }
+
+    @Test
+    void build_keepsSvgPlaceholdersWhenConversionFails(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("pic.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        Path a = page(dir, "a.html", """
+            <article id="a"><h1>A</h1><img src="pic.svg"><svg><circle r="4"/></svg></article>""");
+        SvgRasterizer missing = new SvgRasterizer(dir.resolve("no-rsvg").toString());
+
+        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)), withSvg(missing));
+
+        assertNull(doc.selectFirst("svg"));
+        assertNull(doc.selectFirst("img"));
+        assertTrue(doc.body().text().contains("[image: pic.svg]"));
+        assertTrue(doc.body().text().contains("[SVG image]"));
+    }
+
+    @Test
+    void build_addsSourceLineUnderTopicHeading(@TempDir Path dir) throws Exception {
+        Path repo = Files.createDirectories(dir.resolve("repo/topics"));
+        Path topicA = Files.writeString(repo.resolve("a.dita"), "<topic/>");
+        Path topicB = Files.writeString(repo.resolve("b b.dita"), "<topic/>");
+        Path a = page(dir, "a.html", "<article id=\"a\"><h1>A</h1><p>Alpha</p></article>");
+        Path b = page(dir, "b.html", "<article id=\"b\"><h1>B</h1></article>");
+        SourceInfo info = new SourceInfo(dir, new SourceInfo.Git(dir.resolve("repo").toRealPath(),
+            "0123456789abcdef", "main", "https://gitlab.example.com/docs/guide",
+            Set.of("topics/b b.dita")), null);
+
+        Document doc = build(List.of(
+                new HtmlDocumentBuilder.Page(a, 0, topicA), new HtmlDocumentBuilder.Page(b, 0, topicB)),
+            new HtmlDocumentBuilder.Settings(468, null, info, List.of()));
+
+        var lines = doc.select("div[data-custom-style=" + HtmlDocumentBuilder.SOURCE_STYLE + "]");
+        assertEquals(2, lines.size());
+        assertEquals("h1", lines.get(0).previousElementSibling().tagName(), "right under the heading");
+        assertEquals("Source: topics/a.dita @ 0123456", lines.get(0).text());
+        assertEquals("https://gitlab.example.com/docs/guide/-/blob/0123456789abcdef/topics/a.dita",
+            lines.get(0).selectFirst("a").attr("href"));
+        assertEquals("Source: topics/b b.dita @ 0123456 (uncommitted changes)", lines.get(1).text());
+        assertTrue(lines.get(1).selectFirst("a").attr("href").endsWith("/topics/b%20b.dita"));
+    }
+
+    @Test
+    void build_addsBannerFirst(@TempDir Path dir) throws Exception {
+        Path a = page(dir, "a.html", "<article id=\"a\"><h1>A</h1></article>");
+        var banner = List.of(
+            new HtmlDocumentBuilder.BannerLine("Commit", "0123456",
+                "https://github.com/o/r/commit/0123456", " on main"),
+            new HtmlDocumentBuilder.BannerLine("DITAVAL", "none"));
+
+        Document doc = build(List.of(new HtmlDocumentBuilder.Page(a, 0)),
+            new HtmlDocumentBuilder.Settings(468, null, null, banner));
+
+        var div = doc.body().child(0);
+        assertEquals(HtmlDocumentBuilder.BUILD_INFO_STYLE, div.attr("data-custom-style"));
+        assertEquals("Commit: 0123456 on main", div.child(0).text());
+        assertEquals("https://github.com/o/r/commit/0123456", div.selectFirst("a").attr("href"));
+        assertEquals("DITAVAL: none", div.child(1).text());
+        assertEquals("Commit:", div.selectFirst("strong").text().strip());
     }
 
     @Test

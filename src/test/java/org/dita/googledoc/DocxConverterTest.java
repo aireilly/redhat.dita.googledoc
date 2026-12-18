@@ -18,7 +18,8 @@ class DocxConverterTest {
     void referenceDocx_definesThePluginStyles() throws IOException {
         String styles = readEntry(copyReference(), "word/styles.xml");
         for (String style : new String[] {"Source Code", "Verbatim Char",
-                HtmlDocumentBuilder.DRAFT_STYLE, HtmlDocumentBuilder.NOTE_STYLE}) {
+                HtmlDocumentBuilder.DRAFT_STYLE, HtmlDocumentBuilder.NOTE_STYLE,
+                HtmlDocumentBuilder.BUILD_INFO_STYLE, HtmlDocumentBuilder.SOURCE_STYLE}) {
             assertTrue(styles.contains("w:val=\"" + style + "\""), style);
         }
         assertTrue(styles.contains("Roboto Mono"));
@@ -48,6 +49,45 @@ class DocxConverterTest {
         assertTrue(document.contains("w:val=\"DraftComment\""));
         assertTrue(document.contains("w:val=\"SourceCode\""));
         assertTrue(document.contains("w:numPr"), "the step stays a numbered list item");
+    }
+
+    @Test
+    void command_picksTheHighlightingOptionForThePandocVersion() {
+        Path p = Path.of("x");
+        assertTrue(DocxConverter.command("pandoc", p, p, p, "tango", true)
+            .contains("--syntax-highlighting=tango"));
+        assertTrue(DocxConverter.command("pandoc", p, p, p, "none", true)
+            .contains("--syntax-highlighting=none"));
+        assertTrue(DocxConverter.command("pandoc", p, p, p, "", false)
+            .contains("--highlight-style=pygments"));
+        assertTrue(DocxConverter.command("pandoc", p, p, p, "none", false).contains("--no-highlight"));
+    }
+
+    @Test
+    void supportsSyntaxHighlighting_fromVersion38() {
+        assertTrue(DocxConverter.supportsSyntaxHighlighting("pandoc 3.8\nFeatures: +server"));
+        assertTrue(DocxConverter.supportsSyntaxHighlighting("pandoc 3.10.1"));
+        assertTrue(DocxConverter.supportsSyntaxHighlighting("pandoc.exe 4.0"));
+        assertFalse(DocxConverter.supportsSyntaxHighlighting("pandoc 3.7.0.2"));
+        assertFalse(DocxConverter.supportsSyntaxHighlighting("pandoc 2.19.2"));
+        assertFalse(DocxConverter.supportsSyntaxHighlighting("not pandoc"));
+    }
+
+    @Test
+    void convert_colorsCodeWithALanguage(@TempDir Path dir) throws Exception {
+        Assumptions.assumeTrue(pandocInstalled(), "pandoc is not installed");
+        Path html = Files.writeString(dir.resolve("in.html"), """
+            <html><body><pre class="yaml"><code>kind: Pod # a pod</code></pre></body></html>""");
+
+        Path colored = dir.resolve("colored.docx");
+        DocxConverter.convert("pandoc", html, colored);
+        String document = readEntry(colored, "word/document.xml");
+        assertTrue(document.contains("w:val=\"CommentTok\""), document);
+        assertTrue(document.contains("w:val=\"SourceCode\""), "still in the grey code box");
+
+        Path plain = dir.resolve("plain.docx");
+        DocxConverter.convert("pandoc", html, plain, "none");
+        assertFalse(readEntry(plain, "word/document.xml").contains("Tok\""));
     }
 
     private static Path copyReference() throws IOException {

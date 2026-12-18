@@ -51,9 +51,41 @@
     <example>
       <title>Example: Running the Plugin</title>
       <p>The following command converts a DITA map to a Google Doc:</p>
-      <codeblock>dita --input=userguide.ditamap --format=googledoc</codeblock>
+      <codeblock outputclass="language-terminal">dita --input=userguide.ditamap --format=googledoc</codeblock>
       <p>The output URL is printed to standard output.</p>
     </example>
+
+    <section>
+      <title>Highlighted Code</title>
+      <p>A code block with a language gets token colors:</p>
+      <codeblock outputclass="language-yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: example # the pod name
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/app:1.0</codeblock>
+    </section>
+
+    <section audience="internal">
+      <title>Internal Only</title>
+      <p>The sample DITAVAL file removes this section.</p>
+    </section>
+
+    <section>
+      <title>SVG Images</title>
+      <p>An SVG image file becomes a PNG:</p>
+      <fig>
+        <title>Pipeline</title>
+        <image href="images/pipeline.svg"><alt>DITA to Google Doc pipeline</alt></image>
+      </fig>
+      <p>So does inline SVG:</p>
+      <fig>
+        <title>Inline shape</title>
+        <svg-container><svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60"><svg:rect x="2" y="2" width="116" height="56" rx="8" fill="#EEF3FA" stroke="#7FA7D9" stroke-width="3"/><svg:text x="60" y="36" font-family="sans-serif" font-size="16" text-anchor="middle" fill="#333333">Inline SVG</svg:text></svg:svg></svg-container>
+      </fig>
+    </section>
 
     <section>
       <title>Screen Output</title>

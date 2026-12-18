@@ -3,9 +3,13 @@ package org.dita.googledoc;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,6 +26,95 @@ class GoogleDocRendererTest {
             <property name="user.input.file"><string>%s</string></property>
             <property name="outputdir"><string>%s</string></property>
             </job>""".formatted(input, out));
+    }
+
+    private static void jobWithFiles(Path temp, String input, Path out, Path src) throws Exception {
+        write(temp.resolve(".job.xml"), """
+            <?xml version="1.0" ?><job>
+            <property name="user.input.file"><string>%s</string></property>
+            <property name="outputdir"><string>%s</string></property>
+            <files>
+            <file src="%s" uri="guides/guide.ditamap" format="ditamap"/>
+            <file src="%s" uri="guides/intro.dita" format="dita"/>
+            <file src="%s" uri="shared/my%%20details.dita" format="dita"/>
+            <file src="https://example.com/x.dita" uri="x.dita" format="dita"/>
+            </files></job>""".formatted(input, out,
+                src.resolve("docs/guides/guide.ditamap").toUri(),
+                src.resolve("docs/guides/intro.dita").toUri(),
+                src.resolve("docs/shared/my details.dita").toUri()));
+    }
+
+    @Test
+    void readJob_mapsTempFilesToTheirSources(@TempDir Path dir) throws Exception {
+        Path temp = dir.resolve("temp");
+        Path src = dir.resolve("src");
+        jobWithFiles(temp, "guides/guide.ditamap", dir.resolve("out"), src);
+
+        GoogleDocRenderer.Job job = GoogleDocRenderer.readJob(temp);
+
+        assertEquals(src.resolve("docs/guides/intro.dita"),
+            job.sourceOf(temp, temp.resolve("guides/intro.dita")));
+        assertEquals(src.resolve("docs/shared/my details.dita"),
+            job.sourceOf(temp, temp.resolve("shared/my details.dita")));
+        assertNull(job.sourceOf(temp, temp.resolve("x.dita")), "only local files have a source");
+    }
+
+    @Test
+    void collectParts_carriesTheSourceFile(@TempDir Path dir) throws Exception {
+        Path temp = dir.resolve("temp");
+        Path out = dir.resolve("out");
+        Path src = dir.resolve("src");
+        jobWithFiles(temp, "guides/guide.ditamap", out, src);
+        write(temp.resolve("guides/guide.ditamap"), "<map><topicref href=\"intro.dita\"/></map>");
+        write(out.resolve("guides/intro.html"), "<html></html>");
+
+        var parts = GoogleDocRenderer.collectParts(temp, GoogleDocRenderer.readJob(temp));
+
+        assertEquals(List.of(new HtmlDocumentBuilder.Page(out.resolve("guides/intro.html"), 0,
+            src.resolve("docs/guides/intro.dita"))), parts);
+    }
+
+    @Test
+    void banner_listsInputCommitFilterAndTime(@TempDir Path dir) throws Exception {
+        Path root = Files.createDirectories(dir.resolve("repo")).toRealPath();
+        Path map = Files.writeString(Files.createDirectories(root.resolve("docs")).resolve("guide.ditamap"), "");
+        Path filter = Files.writeString(root.resolve("docs/prod.ditaval"), "");
+        SourceInfo info = new SourceInfo(root, new SourceInfo.Git(root, "0123456789", "main",
+            "https://gitlab.example.com/docs/guide", Set.of("docs/guide.ditamap")), null);
+
+        var lines = GoogleDocRenderer.banner(info, map, List.of(filter.toString()),
+            Instant.parse("2026-12-18T09:05:00Z"));
+
+        assertEquals(List.of(
+            new HtmlDocumentBuilder.BannerLine("Input", "docs/guide.ditamap"),
+            new HtmlDocumentBuilder.BannerLine("Commit", "0123456",
+                "https://gitlab.example.com/docs/guide/-/commit/0123456789",
+                " on main (with uncommitted changes)"),
+            new HtmlDocumentBuilder.BannerLine("DITAVAL", "docs/prod.ditaval"),
+            new HtmlDocumentBuilder.BannerLine("Built", "2026-12-18 09:05 UTC")), lines);
+    }
+
+    @Test
+    void banner_withoutGitOrFilter(@TempDir Path dir) {
+        var lines = GoogleDocRenderer.banner(new SourceInfo(dir, null, null), dir.resolve("guide.ditamap"),
+            List.of(), Instant.parse("2026-12-18T09:05:00Z"));
+        assertEquals("none (not in a Git repository)", lines.get(1).text());
+        assertEquals("none", lines.get(2).text());
+    }
+
+    @Test
+    void options_parseNamedArguments() {
+        var o = GoogleDocRenderer.Options.parse(Map.of(
+            "docId", "abc", "imageMaxWidth", "300", "banner", "no",
+            "filter", "/a/prod.ditaval" + File.pathSeparator + "/a/beta.ditaval"));
+        assertEquals("abc", o.docId());
+        assertEquals(300, o.imageMaxWidth());
+        assertFalse(o.banner());
+        assertTrue(o.sourceLinks());
+        assertEquals("pygments", o.highlightStyle());
+        assertEquals("rsvg-convert", o.rsvg());
+        assertEquals(List.of("/a/prod.ditaval", "/a/beta.ditaval"), o.filters());
+        assertEquals(List.of(), GoogleDocRenderer.Options.parse(Map.of()).filters());
     }
 
     @Test

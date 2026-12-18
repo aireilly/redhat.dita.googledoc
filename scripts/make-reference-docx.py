@@ -58,6 +58,33 @@ NEW_STYLES = f"""
       <w:ind w:left="200"/>
     </w:pPr>
   </w:style>
+  <w:style w:type="paragraph" w:customStyle="1" w:styleId="BuildInfo">
+    <w:name w:val="Build Info"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:pBdr>
+        <w:left w:val="single" w:sz="24" w:space="8" w:color="BBBBBB"/>
+      </w:pBdr>
+      <w:shd w:val="clear" w:color="auto" w:fill="F5F5F5"/>
+      <w:spacing w:before="0" w:after="0"/>
+      <w:ind w:left="200"/>
+    </w:pPr>
+    <w:rPr>
+      <w:color w:val="555555"/>
+      <w:sz w:val="18"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:customStyle="1" w:styleId="SourceLink">
+    <w:name w:val="Source Link"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:spacing w:before="0" w:after="120"/>
+    </w:pPr>
+    <w:rPr>
+      <w:color w:val="777777"/>
+      <w:sz w:val="16"/>
+    </w:rPr>
+  </w:style>
 """
 
 TABLE_BORDERS = """<w:tblBorders>

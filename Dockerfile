@@ -20,6 +20,12 @@ COPY src src
 RUN ./gradlew --no-daemon --quiet bundlePlugin
 
 FROM ghcr.io/dita-ot/dita-ot:${DITA_OT_VERSION}
+# rsvg-convert turns SVG images into PNG. git reads the commit for the banner and source links.
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends librsvg2-bin git \
+    && rm -rf /var/lib/apt/lists/*
+USER dita-ot
 # pandoc converts the merged HTML to .docx. The pandoc/minimal image holds a static binary.
 COPY --from=docker.io/pandoc/minimal:3.8 /usr/local/bin/pandoc /usr/local/bin/pandoc
 COPY --from=build --chown=dita-ot:dita-ot /src/build/distributions/redhat.dita.googledoc-*.zip /tmp/plugin.zip

@@ -32,5 +32,26 @@
     <param name="googledoc.pandoc"
            type="string"
            desc="pandoc executable that converts the merged HTML to .docx (default: pandoc)"/>
+    <param name="googledoc.highlight.style"
+           type="string"
+           desc="pandoc highlighting style for code blocks with a language, or none (default: pygments)"/>
+    <param name="googledoc.rsvg"
+           type="string"
+           desc="rsvg-convert executable that converts SVG images to PNG (default: rsvg-convert)"/>
+    <param name="googledoc.banner"
+           type="enum"
+           desc="Add a build banner with the input, commit, DITAVAL filter, and build time">
+      <val default="true">yes</val>
+      <val>no</val>
+    </param>
+    <param name="googledoc.source.links"
+           type="enum"
+           desc="Add a source file line, linked to the Git host, under each topic heading">
+      <val default="true">yes</val>
+      <val>no</val>
+    </param>
+    <param name="googledoc.source.url"
+           type="string"
+           desc="Source file URL template with {commit} and {path} placeholders. Overrides the URL derived from the Git remote."/>
   </transtype>
 </plugin>
